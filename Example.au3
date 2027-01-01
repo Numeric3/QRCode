@@ -35,6 +35,6 @@ ConsoleWrite('Files written to: ' & $sDir & @CRLF)
 
 ; 4. Other useful calls (not run here to avoid side effects):
 ;    _QRC_SetClipboard($aQR)              ; CF_DIB + automatic CF_BITMAP, paste into Office/Paint
-;    $hBitmap = _QRC_GetHBITMAP($aQR)     ; caller must free it: _WinAPI_DeleteObject($hBitmap)
+;    $hBitmap = _QRC_GetHBITMAP($aQR)     ; caller must free it: _QRC_FreeHBITMAP($hBitmap)
 ;    $bBmp = _QRC_GetBMP($aQR)            ; 24-bit BMP file image as binary
 ;    $aMatrix = _QRC_GetMatrix($aQR)      ; 2D copy [y][x], 1 = dark

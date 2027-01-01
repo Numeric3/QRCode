@@ -1,5 +1,5 @@
-; Test_Render.au3 - 61 self-checking raster/clipboard/error cases for QRC.au3
-; Run with AutoIt x86 and x64; ends with: SUMMARY pass=61 fail=0
+; Test_Render.au3 - 65 self-checking raster/clipboard/error cases for QRC.au3
+; Run with AutoIt x86 and x64; ends with: SUMMARY pass=65 fail=0
 ; Temporary files are written under @TempDir\QRC_Tests\render\
 ; Note: this test replaces the clipboard content (CF_DIB) several times.
 #include "..\QRC.au3"
@@ -85,8 +85,18 @@ If $hHB <> 0 Then
 		_GDIPlus_BitmapDispose($hBack)
 	EndIf
 	_GDIPlus_Shutdown()
-	Check('DeleteObject HBITMAP', _WinAPI_DeleteObject($hHB))
+	Check('FreeHBITMAP', _QRC_FreeHBITMAP($hHB) And @error = 0 And $hHB = 0)
+	Check('FreeHBITMAP double release', Not _QRC_FreeHBITMAP($hHB) And @error = 1 And $hHB = 0)
 EndIf
+
+; _QRC_FreeHBITMAP guards: null handle, non-pointer, non-bitmap GDI object
+Local $vZero = 0
+Check('Err FreeHBITMAP zero handle', Not _QRC_FreeHBITMAP($vZero) And @error = 1 And $vZero = 0)
+Local $vText = 'not a handle'
+Check('Err FreeHBITMAP non-pointer', Not _QRC_FreeHBITMAP($vText) And @error = 1, 'err=' & @error)
+Local $hPen = _WinAPI_CreatePen(0, 1, 0)
+Check('Err FreeHBITMAP non-bitmap', Not _QRC_FreeHBITMAP($hPen) And @error = 2 And $hPen <> 0, 'h=' & $hPen)
+If $hPen <> 0 Then _WinAPI_DeleteObject($hPen)
 
 ; Clipboard
 $bRet = _QRC_SetClipboard($aQR, 8, 4)
@@ -169,10 +179,10 @@ Local $iOk = 0, $hTmp
 For $iX = 1 To 25
 	$hTmp = _QRC_GetHBITMAP($aQR, 4, 2)
 	If Not @error And $hTmp <> 0 Then
-		If _WinAPI_DeleteObject($hTmp) Then $iOk += 1
+		If _QRC_FreeHBITMAP($hTmp) And $hTmp = 0 Then $iOk += 1
 	EndIf
 Next
-Check('HBITMAP alloc/delete loop', $iOk = 25, 'ok=' & $iOk)
+Check('HBITMAP alloc/free loop', $iOk = 25, 'ok=' & $iOk)
 
 ; Different content / ECI / kanji to files for decoder checks
 Local $aMore[4][2] = [ _

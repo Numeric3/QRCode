@@ -5,7 +5,6 @@
 #include <GUIConstantsEx.au3>
 #include <StaticConstants.au3>
 #include <SendMessage.au3>
-#include <WinAPI.au3>
 #include "QRC.au3"
 Opt('MustDeclareVars', 1)
 
@@ -55,5 +54,6 @@ While 1
 WEnd
 
 ; 4. Destroy the window first, then release the HBITMAP (caller owns it).
+;    _QRC_FreeHBITMAP() checks the handle and sets $hBmp to 0, preventing a double release.
 GUIDelete($hGUI)
-_WinAPI_DeleteObject($hBmp)
+_QRC_FreeHBITMAP($hBmp)

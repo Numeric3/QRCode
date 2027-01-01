@@ -63,7 +63,7 @@ the 40 versions with automatic selection, N1-N4 penalty scoring, ECI, boost and 
 | `Example.au3` | Minimal runnable example; writes `demo_output\example.png/.bmp/.svg`. |
 | `GuiExample.au3` | Displays a QR Code in a native AutoIt GUI via `_QRC_GetHBITMAP()` and `STM_SETIMAGE` (no temporary file). |
 | `Tests/Test_API.au3` | 92 self-checking encoder/API edge cases (x86 and x64). |
-| `Tests/Test_Render.au3` | 61 self-checking raster/clipboard/error cases (x86 and x64). |
+| `Tests/Test_Render.au3` | 65 self-checking raster/clipboard/error cases (x86 and x64). |
 | `note.md` | Prior-art study of the English and German AutoIt forums. |
 | `README.md` | This reference. |
 | `LICENSE` | MIT license. |
@@ -166,7 +166,8 @@ strings without `"`, `<`, `>` or `&`.
 | `_QRC_GetBMP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | Binary | 24-bit bottom-up BMP file image (header + DIB). |
 | `_QRC_SaveBMP($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | Path or `''` | Error 4 when the file cannot be written. |
 | `_QRC_SavePNG($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | Path or `''` | GDI+ PNG encoder chosen explicitly; the file extension is free. |
-| `_QRC_GetHBITMAP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | HBITMAP or `0` | Opaque 24-bit DDB. **Caller owns it: release with `_WinAPI_DeleteObject()`.** |
+| `_QRC_GetHBITMAP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | HBITMAP or `0` | Opaque 24-bit DDB. **Caller owns it: release with `_QRC_FreeHBITMAP()`** (or raw `_WinAPI_DeleteObject()`). |
+| `_QRC_FreeHBITMAP(ByRef $hBmp)` | `True`/`False` | Releases an HBITMAP from `_QRC_GetHBITMAP()` and sets `$hBmp` to `0`. Errors: 1 = not a pointer or already `0`, 2 = not a bitmap (handle untouched), 3 = delete failed (handle untouched). |
 | `_QRC_SetClipboard($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | `True`/`False` | Replaces the clipboard with CF_DIB; Windows also exposes CF_BITMAP. |
 
 Raster limits: module size 1..128, border 0..64, resulting image side at most 4096 pixels.
@@ -184,6 +185,8 @@ Raster error codes (`GetBMP`, `SaveBMP`, `SavePNG`, `GetHBITMAP`, `SetClipboard`
 | 6 | Clipboard busy or refused the data (`SetClipboard`) |
 
 `SaveSVG` uses the string-renderer errors (1, 2, 3) and adds error 4 for writing.
+`_QRC_FreeHBITMAP` has its own errors: 1 = not a pointer or already `0`, 2 = GDI object is not a bitmap,
+3 = `DeleteObject` failed; in every failure case the variable is left unchanged.
 Raster functions call `_GDIPlus_Startup` / `_GDIPlus_Shutdown` themselves and are safe inside a caller
 that already uses GDI+ (the standard include keeps a reference count). PNG/BMP/HBITMAP/clipboard are
 Windows-only because they rely on the Windows GDI+ DLL.
@@ -198,7 +201,6 @@ returned by `GUICtrlGetHandle()` (not to the control ID), with `0` (`IMAGE_BITMA
 #include <GUIConstantsEx.au3>
 #include <StaticConstants.au3>
 #include <SendMessage.au3>
-#include <WinAPI.au3>
 #include "QRC.au3"
 
 Opt('MustDeclareVars', 1)
@@ -219,10 +221,12 @@ While 1
 WEnd
 
 GUIDelete($hGUI)
-_WinAPI_DeleteObject($hBmp)
+_QRC_FreeHBITMAP($hBmp)
 ```
 
-- The `HBITMAP` belongs to the caller: delete it with `_WinAPI_DeleteObject()` after `GUIDelete()`.
+- The `HBITMAP` belongs to the caller: release it with `_QRC_FreeHBITMAP($hBmp)` after `GUIDelete()`.
+  The helper checks that the handle is a bitmap and clears the variable to `0`, so a double call
+  returns error 1 instead of touching a stale handle.
 - The bitmap is opaque; pass the window background color as `$sLight` so the symbol blends in.
 - Pixel side is `$iModuleSize * (modules + 2 * $iBorder)`; the maximum side is 4096 pixels.
 - [GuiExample.au3](GuiExample.au3) is the complete runnable version, with a caption label.
@@ -257,7 +261,8 @@ AutoIt3_x64.exe Tests\Test_Render.au3
     case.
 - 92 encoder/API edge checks (invalid arguments, forced-mode rejection, capacity boundaries, ECI
   overhead, boost ECC, accessors, SVG argument checks) under x86 and x64.
-- 61 raster/clipboard/error checks under x86 and x64.
+- 65 raster/clipboard/error checks under x86 and x64 (including `_QRC_FreeHBITMAP`: normal release,
+  double release, null handle, non-pointer and non-bitmap GDI object).
 - Rendered PNG/BMP and the clipboard DIB decode with zxing-cpp 3.2.3; rendering is pixel-exact against
   the Segno matrix (including custom colors, border 0, module size 1 and a 4070-pixel v40 PNG).
 - SVG geometry (path plus quiet zone) matches the oracle matrix; binary payload, UTF-8 + ECI, emoji and

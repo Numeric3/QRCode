@@ -14,7 +14,7 @@
 ;                  forums. The QR object is an AutoIt array; use the public $QRC_OBJ_* indexes or the
 ;                  _QRC_Get* accessor functions.
 ;                  Raster functions manage _GDIPlus_Startup/_GDIPlus_Shutdown themselves; the HBITMAP returned
-;                  by _QRC_GetHBITMAP belongs to the caller, who must release it with _WinAPI_DeleteObject().
+;                  by _QRC_GetHBITMAP belongs to the caller, who must release it with _QRC_FreeHBITMAP().
 ; ===============================================================================================================================
 #include-once
 #include <GDIPlus.au3>
@@ -702,7 +702,7 @@ EndFunc
 ; Name ..........: _QRC_GetHBITMAP
 ; Description ...: Returns a GDI HBITMAP (24-bit, opaque) of a QR object.
 ; Syntax ........: _QRC_GetHBITMAP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
-; Return values .: Success     HBITMAP handle; the caller owns it and must release it with _WinAPI_DeleteObject().
+; Return values .: Success     HBITMAP handle; the caller owns it and must release it with _QRC_FreeHBITMAP().
 ;                  Failure     0 and @error:
 ;                                 1 = bad QR object
 ;                                 2 = bad module size/border, or image side above 4096 pixels (@extended = side)
@@ -724,6 +724,29 @@ Func _QRC_GetHBITMAP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $
 	_GDIPlus_Shutdown()
 	If $hBitmap = 0 Then Return SetError(5, $iGdipErr, 0)
 	Return SetError(0, 0, $hBitmap)
+EndFunc
+
+
+; #FUNCTION# ====================================================================================================================
+; Name ..........: _QRC_FreeHBITMAP
+; Description ...: Releases an HBITMAP returned by _QRC_GetHBITMAP and clears the caller's variable.
+; Syntax ........: _QRC_FreeHBITMAP(ByRef $hBmp)
+; Parameters ....: $hBmp - HBITMAP handle returned by _QRC_GetHBITMAP. Passed ByRef: set to 0 on success.
+; Return values .: Success     True; the bitmap is deleted and $hBmp becomes 0.
+;                  Failure     False and @error:
+;                                 1 = $hBmp is not a pointer, or is already 0 (nothing to release)
+;                                 2 = handle is not a bitmap (GDI object type is not $OBJ_BITMAP); handle untouched
+;                                 3 = GDI DeleteObject failed; handle untouched
+; Remarks .......: Destroy any GUI control that displays the bitmap before releasing it. Because $hBmp is
+;                  cleared on success, calling the function twice on the same variable is safe (the second
+;                  call returns error 1). _WinAPI_DeleteObject() remains available for raw handle cleanup.
+; ===============================================================================================================================
+Func _QRC_FreeHBITMAP(ByRef $hBmp)
+	If Not IsPtr($hBmp) Or $hBmp = 0 Then Return SetError(1, 0, False)
+	If _WinAPI_GetObjectType($hBmp) <> $OBJ_BITMAP Then Return SetError(2, 0, False)
+	If Not _WinAPI_DeleteObject($hBmp) Then Return SetError(3, 0, False)
+	$hBmp = 0
+	Return SetError(0, 0, True)
 EndFunc
 
 

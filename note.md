@@ -125,7 +125,7 @@ The repository itself is named `QRCode` (as requested), while the UDF file and a
 symbols carry the `QRC` identity. `_QRC_` shares no prefix with either prior-art family (`_QR_*` and
 `_QRCode_*`), so no function name can collide, and a GitHub code search on 2027-01-01 returned no
 AutoIt occurrence of `_QRC_`. The final `QRC` code was re-validated: Au3Check, 145-case batch (x86
-and x64 identical), 92 API checks (x86 and x64) and 61 render checks (x86 and x64) all pass.
+and x64 identical), 92 API checks (x86 and x64) and 65 render checks (x86 and x64) all pass.
 
 ## 6. What makes QRC the reference
 
@@ -140,7 +140,7 @@ and x64 identical), 92 API checks (x86 and x64) and 61 render checks (x86 and x6
 | ECI | not exposed by the wrappers examined | optional ECI 26 (UTF-8) |
 | Input | text | String (UTF-8) or arbitrary Binary |
 | Outputs | files/clipboard/GDI+ bitmap | ASCII, SVG, 24-bit PNG, 24-bit BMP, HBITMAP, clipboard, plus 2D matrix copy |
-| Published verification | feature descriptions in forum posts | 145-case oracle batch, 92 API checks, 61 render checks, x86/x64 identical, zxing-cpp decoding |
+| Published verification | feature descriptions in forum posts | 145-case oracle batch, 92 API checks, 65 render checks, x86/x64 identical, zxing-cpp decoding |
 
 Scoped claim: within the English and German forum threads examined on 2027-01-01, `QRC` is
 the only pure-AutoIt, full-standard QR Code Model 2 encoder, and the only one whose results are
@@ -162,7 +162,7 @@ The older wrappers remain valid tools for their users; they are simply not AutoI
     matches Segno module for module.
 - 56 forced-mask cases across 7 messages checked against a reference penalty calculation: 0
   mismatches.
-- 92 API/edge checks and 61 raster/clipboard checks: all pass on x86 and x64.
+- 92 API/edge checks and 65 raster/clipboard checks: all pass on x86 and x64.
 - Rendered PNG/BMP and the clipboard DIB decode with zxing-cpp 3.2.3; rendering is pixel-exact
   against the Segno matrix; SVG geometry matches; binary payload, UTF-8 with ECI, emoji and Kanji
   round-trip.
