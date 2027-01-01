@@ -1,7 +1,7 @@
 # QRC usage guide
 
 Task-oriented recipes for `QRC.au3` (version 1.0.0). The API reference, error-code tables and
-verification data are in [README.md](README.md); this guide shows how to get things done. Every payload
+verification data are in [README.md](https://github.com/Numeric3/QRCode/blob/main/README.md); this guide shows how to get things done. Every payload
 recipe below was encoded, saved to PNG and decoded with zxing-cpp as part of the 1.0.0 checks.
 
 All examples assume the following two lines, except the GUI example which repeats them:
@@ -284,7 +284,7 @@ The raw rows are also readable directly: row `y` is `$aQR[$QRC_OBJ_ROW0 + $y]`, 
 ## 15. Error handling convention
 
 Every function returns a value and sets `@error` (and sometimes `@extended`); the complete tables are in
-[README.md](README.md). A typical pattern:
+[README.md](https://github.com/Numeric3/QRCode/blob/main/README.md). A typical pattern:
 
 ```autoit
 Local $aQR = _QRC_Encode('https://example.org', 'M')
@@ -299,7 +299,7 @@ EndIf
 
 ## 16. Version and compatibility
 
-- `$QRC_VERSION` is `'1.0.0'`; see [CHANGELOG.md](CHANGELOG.md).
+- `$QRC_VERSION` is `'1.0.0'`; see [CHANGELOG.md](https://github.com/Numeric3/QRCode/blob/main/CHANGELOG.md).
 - Tested with AutoIt 3.3.18.0, x86 and x64, on Windows 10. Text and SVG rendering are pure string
   operations; PNG/BMP/HBITMAP/clipboard require Windows (GDI+).
 - Single-segment encoder: no mixed-mode splitting, Structured Append, FNC1/GS1, Micro QR or ECI
@@ -310,7 +310,7 @@ EndIf
 
 ## 17. Migrating from DLL wrappers
 
-The AutoIt QR wrappers published before QRC all delegate encoding to a DLL (see [note.md](note.md)).
+The AutoIt QR wrappers published before QRC all delegate encoding to a DLL (see [note.md](https://github.com/Numeric3/QRCode/blob/main/note.md)).
 Replacing one with QRC removes the DLL dependency and the 32/64-bit DLL selection:
 
 | Wrapper family | Typical calls before | With QRC |
@@ -323,7 +323,7 @@ Replacing one with QRC removes the DLL dependency and the 32/64-bit DLL selectio
 General points when porting:
 
 - Error handling changes from DLL return codes to `@error` / `@extended`; port the checks around each
-  call (see section 15 and the tables in [README.md](README.md)).
+  call (see section 15 and the tables in [README.md](https://github.com/Numeric3/QRCode/blob/main/README.md)).
 - The QR object is plain AutoIt data. There is no global handle to destroy and no shutdown call; only an
   `HBITMAP` from `_QRC_GetHBITMAP()` needs `_QRC_FreeHBITMAP()`.
 - ECC, mode, version and mask are arguments of `_QRC_Encode`; read the effective values back with
