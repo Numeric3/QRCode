@@ -3,7 +3,7 @@
 **Author:** Numeric1 (Kalilou Sagnon) - **Version:** 1.0.0 - **License:** MIT
 
 `QRC.au3` is a clean-room AutoIt implementation of QR Code Model 2 (ISO/IEC 18004).
-It encodes, renders and validates symbols without any third-party library, DLL, ActiveX or
+It encodes, renders and validates symbols without any third-party library, bundled DLL, ActiveX or
 external executable:
 
 - Versions 1 to 40 (21 x 21 to 177 x 177 modules)
@@ -15,12 +15,17 @@ external executable:
 - Renderers: ASCII text, SVG, 24-bit PNG, 24-bit BMP, HBITMAP and clipboard (CF_DIB)
 - Standard AutoIt includes only: `GDIPlus.au3`, `WinAPI.au3`, `Clipboard.au3`
 
+<p align="center">
+  <img src="images/qrc-autoitscript.png" alt="QRC displaying a QR Code for https://www.autoitscript.com/ in a native AutoIt GUI" width="360">
+</p>
+
 ## Requirements
 
 - AutoIt 3.3.18.0, tested with both the x86 (`AutoIt3.exe`) and x64 (`AutoIt3_x64.exe`) builds;
   `Au3Check -d` reports 0 errors and 0 warnings.
-- No third-party library, DLL, ActiveX, COM object or external executable. The standard includes
-  `GDIPlus.au3`, `WinAPI.au3` and `Clipboard.au3` are already included by `QRC.au3`.
+- No third-party library, bundled DLL, ActiveX, COM object or external executable. The standard
+  includes `GDIPlus.au3`, `WinAPI.au3` and `Clipboard.au3` are already included by `QRC.au3`; they
+  call Windows system libraries only (GDI+, GDI, kernel and user APIs).
 - Text and SVG rendering are pure AutoIt string operations. PNG, BMP, HBITMAP and clipboard rendering
   require Windows because they call the GDI+ DLL.
 - `$QRC_VERSION` holds the UDF version string (`'1.0.0'`); see [CHANGELOG.md](CHANGELOG.md).
@@ -81,6 +86,7 @@ the 40 versions with automatic selection, N1-N4 penalty scoring, ECI, boost and 
 | `Tests/Test_Render.au3` | 65 self-checking raster/clipboard/error cases (x86 and x64). |
 | `Tests/Bench.au3` | Informational timing probe for encoding and rendering. |
 | `note.md` | Prior-art study of the English and German AutoIt forums. |
+| `images/qrc-autoitscript.png` | Showcase screenshot of QRC in a native AutoIt GUI (decodes to https://www.autoitscript.com/). |
 | `README.md` | This reference. |
 | `LICENSE` | MIT license. |
 
@@ -322,6 +328,8 @@ AutoIt3_x64.exe Tests\Test_Render.au3
 - `GuiExample.au3` was run under x86 and x64; the displayed window was captured with `PrintWindow` and
   decoded by zxing-cpp to `https://example.org/qr-reference` (level Q).
 - `Tests/Bench.au3` was run under x86 and x64; the figures are in the Performance section.
+- The showcase screenshot `images/qrc-autoitscript.png` was captured from a native AutoIt GUI window
+  with `PrintWindow` and decoded by zxing-cpp to `https://www.autoitscript.com/` (level Q).
 - The payload recipes in `USAGE.md` (URL, Wi-Fi, vCard, UTF-8 + ECI, binary, Kanji) were encoded, saved to
   PNG and decoded with zxing-cpp to confirm the expected text and bytes.
 
