@@ -1,8 +1,8 @@
-; Test_Render.au3 - 61 self-checking raster/clipboard/error cases for QRCodeRef.au3
+; Test_Render.au3 - 61 self-checking raster/clipboard/error cases for QRC.au3
 ; Run with AutoIt x86 and x64; ends with: SUMMARY pass=61 fail=0
-; Temporary files are written under @TempDir\QRCodeRef_Tests\render\
+; Temporary files are written under @TempDir\QRC_Tests\render\
 ; Note: this test replaces the clipboard content (CF_DIB) several times.
-#include "..\QRCodeRef.au3"
+#include "..\QRC.au3"
 Opt('MustDeclareVars', 1)
 
 Global $g_iFail = 0, $g_iPass = 0
@@ -17,53 +17,53 @@ Func Check($sName, $bCond, $sInfo = '')
 	EndIf
 EndFunc
 
-Local $sDir = @TempDir & '\QRCodeRef_Tests\render\'
+Local $sDir = @TempDir & '\QRC_Tests\render\'
 DirCreate($sDir)
 Local $aQR, $sRet, $bBmp, $bRet, $iE, $iX
 
 ; --- Basic saves, default module size 8, border 4
-$aQR = _QRCodeRef_Encode('Hello World', 'M', 1, 'byte', 3)
-Check('encode', Not @error And _QRCodeRef_GetMask($aQR) = 3)
+$aQR = _QRC_Encode('Hello World', 'M', 1, 'byte', 3)
+Check('encode', Not @error And _QRC_GetMask($aQR) = 3)
 
-$sRet = _QRCodeRef_SavePNG($aQR, $sDir & 'basic.png')
+$sRet = _QRC_SavePNG($aQR, $sDir & 'basic.png')
 Check('SavePNG basic', $sRet = $sDir & 'basic.png' And @error = 0 And FileExists($sDir & 'basic.png'), 'size=' & FileGetSize($sDir & 'basic.png'))
 
-$sRet = _QRCodeRef_SaveBMP($aQR, $sDir & 'basic.bmp')
+$sRet = _QRC_SaveBMP($aQR, $sDir & 'basic.bmp')
 Check('SaveBMP basic', $sRet = $sDir & 'basic.bmp' And @error = 0 And FileExists($sDir & 'basic.bmp'), 'size=' & FileGetSize($sDir & 'basic.bmp'))
 
 ; Uppercase extensions and explicit encoders
-$sRet = _QRCodeRef_SavePNG($aQR, $sDir & 'upper.PNG', 8, 4)
+$sRet = _QRC_SavePNG($aQR, $sDir & 'upper.PNG', 8, 4)
 Check('SavePNG uppercase ext', $sRet <> '' And @error = 0 And FileExists($sDir & 'upper.PNG'))
-$sRet = _QRCodeRef_SaveBMP($aQR, $sDir & 'upper.BMP', 8, 4)
+$sRet = _QRC_SaveBMP($aQR, $sDir & 'upper.BMP', 8, 4)
 Check('SaveBMP uppercase ext', $sRet <> '' And @error = 0 And FileExists($sDir & 'upper.BMP'))
 
 ; No extension at all (encoder chosen explicitly)
-$sRet = _QRCodeRef_SavePNG($aQR, $sDir & 'noext', 8, 4)
+$sRet = _QRC_SavePNG($aQR, $sDir & 'noext', 8, 4)
 Check('SavePNG no extension', $sRet <> '' And @error = 0 And FileExists($sDir & 'noext'))
 
 ; Custom colors, module 5, border 2
-$sRet = _QRCodeRef_SavePNG($aQR, $sDir & 'color.png', 5, 2, '#102030', '#f0e0d0')
+$sRet = _QRC_SavePNG($aQR, $sDir & 'color.png', 5, 2, '#102030', '#f0e0d0')
 Check('SavePNG custom colors', $sRet <> '' And @error = 0)
-$sRet = _QRCodeRef_SaveBMP($aQR, $sDir & 'color.bmp', 5, 2, '102030', '0xF0E0D0')
+$sRet = _QRC_SaveBMP($aQR, $sDir & 'color.bmp', 5, 2, '102030', '0xF0E0D0')
 Check('SaveBMP custom colors alt formats', $sRet <> '' And @error = 0)
 
 ; Module size 1, border 0 (smallest possible)
-$sRet = _QRCodeRef_SavePNG($aQR, $sDir & 'tiny.png', 1, 0)
+$sRet = _QRC_SavePNG($aQR, $sDir & 'tiny.png', 1, 0)
 Check('SavePNG module 1 border 0', $sRet <> '' And @error = 0)
-$sRet = _QRCodeRef_SaveBMP($aQR, $sDir & 'tiny.bmp', 1, 0)
+$sRet = _QRC_SaveBMP($aQR, $sDir & 'tiny.bmp', 1, 0)
 Check('SaveBMP module 1 border 0', $sRet <> '' And @error = 0)
 
 ; Larger symbol, v40
-$aQR = _QRCodeRef_Encode('QR-REFERENCE-2026', 'L', 40, 'byte', -1)
-Check('encode v40', Not @error And _QRCodeRef_GetVersion($aQR) = 40)
-$sRet = _QRCodeRef_SavePNG($aQR, $sDir & 'v40.png', 2, 4)
+$aQR = _QRC_Encode('QR-REFERENCE-2026', 'L', 40, 'byte', -1)
+Check('encode v40', Not @error And _QRC_GetVersion($aQR) = 40)
+$sRet = _QRC_SavePNG($aQR, $sDir & 'v40.png', 2, 4)
 Check('SavePNG v40', $sRet <> '' And @error = 0, 'size=' & FileGetSize($sDir & 'v40.png'))
-$sRet = _QRCodeRef_SaveBMP($aQR, $sDir & 'v40.bmp', 2, 4)
+$sRet = _QRC_SaveBMP($aQR, $sDir & 'v40.bmp', 2, 4)
 Check('SaveBMP v40', $sRet <> '' And @error = 0, 'size=' & FileGetSize($sDir & 'v40.bmp'))
 
 ; GetBMP binary and file write by hand
-$aQR = _QRCodeRef_Encode('Hello World', 'M', 1, 'byte', 3)
-$bBmp = _QRCodeRef_GetBMP($aQR, 8, 4)
+$aQR = _QRC_Encode('Hello World', 'M', 1, 'byte', 3)
+$bBmp = _QRC_GetBMP($aQR, 8, 4)
 Check('GetBMP binary', @error = 0 And IsBinary($bBmp) And BinaryLen($bBmp) > 54 And BinaryMid($bBmp, 1, 2) = 'BM', 'len=' & BinaryLen($bBmp))
 Local $hF = FileOpen($sDir & 'frombin.bmp', 18)
 FileWrite($hF, $bBmp)
@@ -71,7 +71,7 @@ FileClose($hF)
 Check('GetBMP file matches SaveBMP', FileGetSize($sDir & 'frombin.bmp') = FileGetSize($sDir & 'basic.bmp'))
 
 ; HBITMAP handle
-Local $hHB = _QRCodeRef_GetHBITMAP($aQR, 8, 4)
+Local $hHB = _QRC_GetHBITMAP($aQR, 8, 4)
 Check('GetHBITMAP handle', @error = 0 And $hHB <> 0, 'h=' & $hHB)
 If $hHB <> 0 Then
 	_GDIPlus_Startup()
@@ -89,85 +89,85 @@ If $hHB <> 0 Then
 EndIf
 
 ; Clipboard
-$bRet = _QRCodeRef_SetClipboard($aQR, 8, 4)
+$bRet = _QRC_SetClipboard($aQR, 8, 4)
 Check('SetClipboard', $bRet = True And @error = 0)
-Local $bRet2 = _QRCodeRef_SetClipboard($aQR, 4, 2, '#000000', '#ffffff')
+Local $bRet2 = _QRC_SetClipboard($aQR, 4, 2, '#000000', '#ffffff')
 Check('SetClipboard overwrite', $bRet2 = True And @error = 0)
 
 ; --- Error handling: bad QR object
-$sRet = _QRCodeRef_SavePNG('not a qr', $sDir & 'bad.png')
+$sRet = _QRC_SavePNG('not a qr', $sDir & 'bad.png')
 Check('Err SavePNG bad object', @error = 1 And $sRet = '')
-$sRet = _QRCodeRef_SaveBMP(123, $sDir & 'bad.bmp')
+$sRet = _QRC_SaveBMP(123, $sDir & 'bad.bmp')
 Check('Err SaveBMP bad object', @error = 1 And $sRet = '')
-$bBmp = _QRCodeRef_GetBMP(0)
+$bBmp = _QRC_GetBMP(0)
 Check('Err GetBMP bad object', @error = 1 And BinaryLen($bBmp) = 0)
-$hHB = _QRCodeRef_GetHBITMAP(0)
+$hHB = _QRC_GetHBITMAP(0)
 Check('Err GetHBITMAP bad object', @error = 1 And $hHB = 0)
-$bRet = _QRCodeRef_SetClipboard(0)
+$bRet = _QRC_SetClipboard(0)
 Check('Err SetClipboard bad object', @error = 1 And $bRet = False)
 
 ; Invalid module size / border / pixel limit
-$sRet = _QRCodeRef_SavePNG($aQR, $sDir & 'bad.png', 0, 4)
+$sRet = _QRC_SavePNG($aQR, $sDir & 'bad.png', 0, 4)
 Check('Err SavePNG module 0', @error = 2 And $sRet = '')
-$sRet = _QRCodeRef_SavePNG($aQR, $sDir & 'bad.png', 129, 4)
+$sRet = _QRC_SavePNG($aQR, $sDir & 'bad.png', 129, 4)
 Check('Err SavePNG module 129', @error = 2 And $sRet = '')
-$sRet = _QRCodeRef_SavePNG($aQR, $sDir & 'bad.png', 8, 65)
+$sRet = _QRC_SavePNG($aQR, $sDir & 'bad.png', 8, 65)
 Check('Err SavePNG border 65', @error = 2 And $sRet = '')
-$sRet = _QRCodeRef_SavePNG($aQR, $sDir & 'bad.png', 8, -1)
+$sRet = _QRC_SavePNG($aQR, $sDir & 'bad.png', 8, -1)
 Check('Err SavePNG border -1', @error = 2 And $sRet = '')
-$sRet = _QRCodeRef_SaveBMP($aQR, $sDir & 'bad.bmp', 8.5, 4)
+$sRet = _QRC_SaveBMP($aQR, $sDir & 'bad.bmp', 8.5, 4)
 Check('Err SaveBMP fractional module', @error = 2 And $sRet = '')
-$sRet = _QRCodeRef_SavePNG($aQR, $sDir & 'bad.png', 128, 64)
+$sRet = _QRC_SavePNG($aQR, $sDir & 'bad.png', 128, 64)
 Check('Err SavePNG pixel cap', @error = 2 And @extended = 19072 And $sRet = '', 'ext=' & @extended)
 ; v40 border 4 module 23 -> (177 + 8) * 23 = 4255 > 4096
-Local $aQR40 = _QRCodeRef_Encode('QR-REFERENCE-2026', 'L', 40, 'byte', -1)
-$sRet = _QRCodeRef_SavePNG($aQR40, $sDir & 'bad.png', 23, 4)
+Local $aQR40 = _QRC_Encode('QR-REFERENCE-2026', 'L', 40, 'byte', -1)
+$sRet = _QRC_SavePNG($aQR40, $sDir & 'bad.png', 23, 4)
 Check('Err SavePNG pixel cap module 23', @error = 2 And @extended = 4255 And $sRet = '', 'ext=' & @extended)
 ; v40 border 4 module 22 -> 4070 allowed
-$sRet = _QRCodeRef_SavePNG($aQR40, $sDir & 'max.png', 22, 4)
+$sRet = _QRC_SavePNG($aQR40, $sDir & 'max.png', 22, 4)
 Check('SavePNG max side 4070', @error = 0 And $sRet <> '', 'err=' & @error & ' ext=' & @extended)
-$hHB = _QRCodeRef_GetHBITMAP($aQR40, 23, 4)
+$hHB = _QRC_GetHBITMAP($aQR40, 23, 4)
 Check('Err GetHBITMAP pixel cap module 23', @error = 2 And @extended = 4255 And $hHB = 0, 'ext=' & @extended)
 
 ; Invalid colors
 For $iX = 1 To 5
 	Local $aBad[5] = ['red', '#12345', '#GGGGGG', '', '#1234567']
-	$sRet = _QRCodeRef_SavePNG($aQR, $sDir & 'bad.png', 8, 4, $aBad[$iX - 1], '#ffffff')
+	$sRet = _QRC_SavePNG($aQR, $sDir & 'bad.png', 8, 4, $aBad[$iX - 1], '#ffffff')
 	Check('Err SavePNG bad dark color ' & $iX, @error = 3 And $sRet = '')
-	$sRet = _QRCodeRef_SaveBMP($aQR, $sDir & 'bad.bmp', 8, 4, '#000000', $aBad[$iX - 1])
+	$sRet = _QRC_SaveBMP($aQR, $sDir & 'bad.bmp', 8, 4, '#000000', $aBad[$iX - 1])
 	Check('Err SaveBMP bad light color ' & $iX, @error = 3 And $sRet = '')
 Next
-$bBmp = _QRCodeRef_GetBMP($aQR, 8, 4, '#000000', 'nope')
+$bBmp = _QRC_GetBMP($aQR, 8, 4, '#000000', 'nope')
 Check('Err GetBMP bad color', @error = 3 And BinaryLen($bBmp) = 0)
-$hHB = _QRCodeRef_GetHBITMAP($aQR, 8, 4, 'nope', '#ffffff')
+$hHB = _QRC_GetHBITMAP($aQR, 8, 4, 'nope', '#ffffff')
 Check('Err GetHBITMAP bad color', @error = 3 And $hHB = 0)
-$bRet = _QRCodeRef_SetClipboard($aQR, 8, 4, 'nope', '#ffffff')
+$bRet = _QRC_SetClipboard($aQR, 8, 4, 'nope', '#ffffff')
 Check('Err SetClipboard bad color', @error = 3 And $bRet = False)
 
 ; Invalid path
-$sRet = _QRCodeRef_SavePNG($aQR, '')
+$sRet = _QRC_SavePNG($aQR, '')
 Check('Err SavePNG empty path', @error = 4 And $sRet = '')
-$sRet = _QRCodeRef_SavePNG($aQR, $sDir & 'missing_dir\out.png')
+$sRet = _QRC_SavePNG($aQR, $sDir & 'missing_dir\out.png')
 Check('Err SavePNG missing dir', @error = 4 And $sRet = '')
-$sRet = _QRCodeRef_SaveBMP($aQR, '')
+$sRet = _QRC_SaveBMP($aQR, '')
 Check('Err SaveBMP empty path', @error = 4 And $sRet = '')
-$sRet = _QRCodeRef_SaveBMP($aQR, $sDir & 'missing_dir\out.bmp')
+$sRet = _QRC_SaveBMP($aQR, $sDir & 'missing_dir\out.bmp')
 Check('Err SaveBMP missing dir', @error = 4 And $sRet = '')
-$sRet = _QRCodeRef_SaveBMP($aQR, $sDir)
+$sRet = _QRC_SaveBMP($aQR, $sDir)
 Check('Err SaveBMP directory as path', @error = 4 And $sRet = '')
 
 ; Overwrite existing file
-$sRet = _QRCodeRef_SavePNG($aQR, $sDir & 'basic.png', 3, 1)
+$sRet = _QRC_SavePNG($aQR, $sDir & 'basic.png', 3, 1)
 Check('SavePNG overwrite', @error = 0 And $sRet <> '')
-$sRet = _QRCodeRef_SaveBMP($aQR, $sDir & 'basic.bmp', 8, 4)
+$sRet = _QRC_SaveBMP($aQR, $sDir & 'basic.bmp', 8, 4)
 Check('Restore basic files', @error = 0)
-$sRet = _QRCodeRef_SavePNG($aQR, $sDir & 'basic.png', 8, 4)
+$sRet = _QRC_SavePNG($aQR, $sDir & 'basic.png', 8, 4)
 Check('Restore basic png', @error = 0)
 
 ; Repeated handle allocations must not break
 Local $iOk = 0, $hTmp
 For $iX = 1 To 25
-	$hTmp = _QRCodeRef_GetHBITMAP($aQR, 4, 2)
+	$hTmp = _QRC_GetHBITMAP($aQR, 4, 2)
 	If Not @error And $hTmp <> 0 Then
 		If _WinAPI_DeleteObject($hTmp) Then $iOk += 1
 	EndIf
@@ -181,12 +181,12 @@ Local $aMore[4][2] = [ _
 	['HELLO WORLD 123', 'Q'], _
 	['Gr' & ChrW(0xFC) & ChrW(0xDF) & 'e ' & ChrW(0x4E2D) & ChrW(0x6587), 'H']]
 For $iX = 0 To 3
-	$aQR = _QRCodeRef_Encode($aMore[$iX][0], $aMore[$iX][1], 0, 'auto', -1, ($iX = 3), True)
+	$aQR = _QRC_Encode($aMore[$iX][0], $aMore[$iX][1], 0, 'auto', -1, ($iX = 3), True)
 	If @error Then
 		Check('encode extra ' & $iX, False, 'err=' & @error)
 	Else
-		$sRet = _QRCodeRef_SavePNG($aQR, $sDir & 'extra' & $iX & '.png', 6, 4)
-		Check('SavePNG extra ' & $iX, @error = 0, 'v=' & _QRCodeRef_GetVersion($aQR) & ' mode=' & _QRCodeRef_GetMode($aQR))
+		$sRet = _QRC_SavePNG($aQR, $sDir & 'extra' & $iX & '.png', 6, 4)
+		Check('SavePNG extra ' & $iX, @error = 0, 'v=' & _QRC_GetVersion($aQR) & ' mode=' & _QRC_GetMode($aQR))
 	EndIf
 Next
 

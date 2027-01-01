@@ -1,20 +1,20 @@
 ; #FUNCTION# ====================================================================================================================
-; Name ..........: QRCodeRef.au3
+; Name ..........: QRC.au3
 ; Description ...: Pure AutoIt QR Code Model 2 encoder (ISO/IEC 18004).
 ;                  Versions 1-40, error correction levels L/M/Q/H, numeric, alphanumeric, byte and Kanji modes,
 ;                  automatic mode and version selection, all eight masks with penalty scoring, ECI, optional
 ;                  error correction boosting, and pure AutoIt renderers (text, SVG, PNG, BMP, HBITMAP, clipboard).
-; Syntax ........: #include "QRCodeRef.au3"
+; Syntax ........: #include "QRC.au3"
 ; Return values .: See individual functions.
 ; Author ........: Built for Numeric3 - reference QR Code UDF (clean-room AutoIt implementation).
 ; Remarks .......: No third-party library and no ActiveX; standard AutoIt includes only. Raster rendering uses
 ;                  the Windows GDI+ DLL through the standard GDIPlus.au3 include.
-;                  Public API uses the unique _QRCodeRef_ prefix and the QRCodeRef.au3 include name, so it
+;                  Public API uses the unique _QRC_ prefix and the QRC.au3 include name, so it
 ;                  cannot collide with the _QRCode_ / QRCode.au3 DLL wrappers published earlier on the AutoIt
-;                  forums. The QR object is an AutoIt array; use the public $QRREF_OBJ_* indexes or the
-;                  _QRCodeRef_Get* accessor functions.
+;                  forums. The QR object is an AutoIt array; use the public $QRC_OBJ_* indexes or the
+;                  _QRC_Get* accessor functions.
 ;                  Raster functions manage _GDIPlus_Startup/_GDIPlus_Shutdown themselves; the HBITMAP returned
-;                  by _QRCodeRef_GetHBITMAP belongs to the caller, who must release it with _WinAPI_DeleteObject().
+;                  by _QRC_GetHBITMAP belongs to the caller, who must release it with _WinAPI_DeleteObject().
 ; ===============================================================================================================================
 #include-once
 #include <GDIPlus.au3>
@@ -24,56 +24,56 @@
 Opt('MustDeclareVars', 1)
 
 ; Error correction levels (also accepted as strings "L", "M", "Q", "H")
-Global Const $QRREF_ECC_L = 0
-Global Const $QRREF_ECC_M = 1
-Global Const $QRREF_ECC_Q = 2
-Global Const $QRREF_ECC_H = 3
+Global Const $QRC_ECC_L = 0
+Global Const $QRC_ECC_M = 1
+Global Const $QRC_ECC_Q = 2
+Global Const $QRC_ECC_H = 3
 
 ; QR object layout: a 1D AutoIt array, because AutoIt cannot store a 2D array inside another array.
-Global Const $QRREF_OBJ_VERSION = 0 ; version 1-40
-Global Const $QRREF_OBJ_ECC = 1     ; numeric level 0-3 ($QRREF_ECC_*)
-Global Const $QRREF_OBJ_MASK = 2    ; chosen mask 0-7
-Global Const $QRREF_OBJ_SIZE = 3    ; module count per side (17 + 4 * version)
-Global Const $QRREF_OBJ_MODE = 4    ; mode name: numeric, alphanumeric, byte or kanji
-Global Const $QRREF_OBJ_PENALTY = 5 ; penalty score of the chosen mask
-Global Const $QRREF_OBJ_ECI = 6     ; True when an ECI 26 header was emitted
-Global Const $QRREF_OBJ_DATA = 7    ; number of data codewords
-Global Const $QRREF_OBJ_ROW0 = 8    ; first module row string; row y is $aQR[$QRREF_OBJ_ROW0 + y], '0' light / '1' dark
+Global Const $QRC_OBJ_VERSION = 0 ; version 1-40
+Global Const $QRC_OBJ_ECC = 1     ; numeric level 0-3 ($QRC_ECC_*)
+Global Const $QRC_OBJ_MASK = 2    ; chosen mask 0-7
+Global Const $QRC_OBJ_SIZE = 3    ; module count per side (17 + 4 * version)
+Global Const $QRC_OBJ_MODE = 4    ; mode name: numeric, alphanumeric, byte or kanji
+Global Const $QRC_OBJ_PENALTY = 5 ; penalty score of the chosen mask
+Global Const $QRC_OBJ_ECI = 6     ; True when an ECI 26 header was emitted
+Global Const $QRC_OBJ_DATA = 7    ; number of data codewords
+Global Const $QRC_OBJ_ROW0 = 8    ; first module row string; row y is $aQR[$QRC_OBJ_ROW0 + y], '0' light / '1' dark
 
-Global Const $__QRCodeRef_ALNUM = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:'
+Global Const $__QRC_ALNUM = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:'
 
 ; Error correction codewords per block, indexed [error level][version - 1]
-Global Const $__g_aQRCodeRefEccPerBlock[4][40] = [ _
+Global Const $__g_aQRCEccPerBlock[4][40] = [ _
 	[7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30], _
 	[10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28], _
 	[13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30], _
 	[17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30] ]
 
 ; Number of error correction blocks, indexed [error level][version - 1]
-Global Const $__g_aQRCodeRefBlocks[4][40] = [ _
+Global Const $__g_aQRCBlocks[4][40] = [ _
 	[1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25], _
 	[1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49], _
 	[1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68], _
 	[1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81] ]
 
 ; Galois field tables, built on first use
-Global $__g_aQRCodeRefExp[512]
-Global $__g_aQRCodeRefLog[256]
-Global $__g_bQRCodeRefGFReady = False
+Global $__g_aQRCExp[512]
+Global $__g_aQRCLog[256]
+Global $__g_bQRCGFReady = False
 
 
 ; #FUNCTION# ====================================================================================================================
-; Name ..........: _QRCodeRef_Encode
+; Name ..........: _QRC_Encode
 ; Description ...: Encodes data into a QR Code symbol object.
-; Syntax ........: _QRCodeRef_Encode($vData, $sEcc = "M", $iVersion = 0, $sMode = "auto", $iMask = -1, $bEci = False, $bBoostEcc = False)
+; Syntax ........: _QRC_Encode($vData, $sEcc = "M", $iVersion = 0, $sMode = "auto", $iMask = -1, $bEci = False, $bBoostEcc = False)
 ; Parameters ....: $vData      - String (UTF-8 encoded for byte mode) or binary data (byte mode only).
-;                  $sEcc       - Error correction: "L", "M", "Q", "H" or $QRREF_ECC_L/M/Q/H. Default "M".
+;                  $sEcc       - Error correction: "L", "M", "Q", "H" or $QRC_ECC_L/M/Q/H. Default "M".
 ;                  $iVersion   - 0 for automatic smallest version, or 1-40 to force a version.
 ;                  $sMode      - "auto" (default), "numeric", "alphanumeric" (or "alnum"), "byte", "kanji".
 ;                  $iMask      - -1 for automatic best mask (penalty), or 0-7 to force a mask.
 ;                  $bEci       - True to prepend an ECI 26 (UTF-8) designator.
 ;                  $bBoostEcc  - True to raise the error correction level (never lower it) when data fits.
-; Return values .: Success     QR object array (see $QRREF_OBJ_* constants).
+; Return values .: Success     QR object array (see $QRC_OBJ_* constants).
 ;                  Failure     0 and @error:
 ;                                 1 = data is not a string/binary
 ;                                 2 = invalid error correction level
@@ -85,7 +85,7 @@ Global $__g_bQRCodeRefGFReady = False
 ;                                 8 = data cannot be encoded in the forced mode
 ; Author ........: Numeric3
 ; ===============================================================================================================================
-Func _QRCodeRef_Encode($vData, $sEcc = 'M', $iVersion = 0, $sMode = 'auto', $iMask = -1, $bEci = False, $bBoostEcc = False)
+Func _QRC_Encode($vData, $sEcc = 'M', $iVersion = 0, $sMode = 'auto', $iMask = -1, $bEci = False, $bBoostEcc = False)
 	Local $iEcc, $iModeReq, $bIsBin, $sText, $iTextLen, $iByteLen, $bNumOk, $bAlnumOk, $bKanjiOk
 	Local $aBytes, $aKanji, $aUtf8, $iKanjiLen, $iChar, $i, $iCh
 	Local $iStartV, $iEndV, $iV, $iMode, $iBits, $iSelV, $iSelMode, $iSelEcc, $iSelBits, $iFailBits, $iE
@@ -95,11 +95,11 @@ Func _QRCodeRef_Encode($vData, $sEcc = 'M', $iVersion = 0, $sMode = 'auto', $iMa
 	Local $iSize, $aMod, $aFunc, $aPos, $iN, $iJ, $iBestMask, $iBestPenalty, $iPenalty, $aQR
 	Local $iMaskStart, $iMaskEnd
 
-	$iEcc = __QRCodeRef_ParseEcc($sEcc)
+	$iEcc = __QRC_ParseEcc($sEcc)
 	If $iEcc < 0 Then Return SetError(2, 0, 0)
-	If Not __QRCodeRef_IsInteger($iVersion) Or $iVersion < 0 Or $iVersion > 40 Then Return SetError(3, 0, 0)
-	If Not __QRCodeRef_IsInteger($iMask) Or $iMask < -1 Or $iMask > 7 Then Return SetError(4, 0, 0)
-	$iModeReq = __QRCodeRef_ParseMode($sMode)
+	If Not __QRC_IsInteger($iVersion) Or $iVersion < 0 Or $iVersion > 40 Then Return SetError(3, 0, 0)
+	If Not __QRC_IsInteger($iMask) Or $iMask < -1 Or $iMask > 7 Then Return SetError(4, 0, 0)
+	$iModeReq = __QRC_ParseMode($sMode)
 	If $iModeReq < 0 Then Return SetError(5, 0, 0)
 
 	$bIsBin = IsBinary($vData)
@@ -122,7 +122,7 @@ Func _QRCodeRef_Encode($vData, $sEcc = 'M', $iVersion = 0, $sMode = 'auto', $iMa
 	Else
 		$aUtf8 = StringToBinary($sText, 4)
 	EndIf
-	$aBytes = __QRCodeRef_ToByteArray($aUtf8)
+	$aBytes = __QRC_ToByteArray($aUtf8)
 	$iByteLen = UBound($aBytes)
 
 	; Character class detection
@@ -138,12 +138,12 @@ Func _QRCodeRef_Encode($vData, $sEcc = 'M', $iVersion = 0, $sMode = 'auto', $iMa
 			If $iCh < 48 Or $iCh > 57 Then $bNumOk = False
 			If $iCh > 127 Then
 				$bAlnumOk = False
-			ElseIf StringInStr($__QRCodeRef_ALNUM, Chr($iCh), 1) = 0 Then
+			ElseIf StringInStr($__QRC_ALNUM, Chr($iCh), 1) = 0 Then
 				$bAlnumOk = False
 			EndIf
 		Next
 		If $iModeReq = 8 Or $iModeReq = 0 Then
-			$aKanji = __QRCodeRef_KanjiBytes($sText)
+			$aKanji = __QRC_KanjiBytes($sText)
 			If IsArray($aKanji) Then
 				If UBound($aKanji) > 0 Then
 					$bKanjiOk = True
@@ -167,12 +167,12 @@ Func _QRCodeRef_Encode($vData, $sEcc = 'M', $iVersion = 0, $sMode = 'auto', $iMa
 	$iSelBits = 0
 	For $iV = $iStartV To $iEndV
 		If $iModeReq = 0 Then
-			$iMode = __QRCodeRef_PickMode($iV, $iTextLen, $iByteLen, $iKanjiLen, $bNumOk, $bAlnumOk, $bKanjiOk, $bEci)
+			$iMode = __QRC_PickMode($iV, $iTextLen, $iByteLen, $iKanjiLen, $bNumOk, $bAlnumOk, $bKanjiOk, $bEci)
 		Else
 			$iMode = $iModeReq
 		EndIf
-		$iBits = __QRCodeRef_TotalBits($iV, $iMode, $iTextLen, $iByteLen, $iKanjiLen, $bEci)
-		If $iBits <= __QRCodeRef_DataCodewords($iV, $iEcc) * 8 Then
+		$iBits = __QRC_TotalBits($iV, $iMode, $iTextLen, $iByteLen, $iKanjiLen, $bEci)
+		If $iBits <= __QRC_DataCodewords($iV, $iEcc) * 8 Then
 			$iSelV = $iV
 			$iSelMode = $iMode
 			$iSelBits = $iBits
@@ -181,18 +181,18 @@ Func _QRCodeRef_Encode($vData, $sEcc = 'M', $iVersion = 0, $sMode = 'auto', $iMa
 	Next
 	If $iSelV = 0 Then
 		If $iModeReq = 0 Then
-			$iMode = __QRCodeRef_PickMode(40, $iTextLen, $iByteLen, $iKanjiLen, $bNumOk, $bAlnumOk, $bKanjiOk, $bEci)
+			$iMode = __QRC_PickMode(40, $iTextLen, $iByteLen, $iKanjiLen, $bNumOk, $bAlnumOk, $bKanjiOk, $bEci)
 		Else
 			$iMode = $iModeReq
 		EndIf
-		$iFailBits = __QRCodeRef_TotalBits(40, $iMode, $iTextLen, $iByteLen, $iKanjiLen, $bEci)
+		$iFailBits = __QRC_TotalBits(40, $iMode, $iTextLen, $iByteLen, $iKanjiLen, $bEci)
 		Return SetError(6, $iFailBits, 0)
 	EndIf
 
 	; Optional error correction boost (never below the requested level)
 	If $bBoostEcc Then
-		For $iE = $QRREF_ECC_H To $iEcc + 1 Step -1
-			If $iSelBits <= __QRCodeRef_DataCodewords($iSelV, $iE) * 8 Then
+		For $iE = $QRC_ECC_H To $iEcc + 1 Step -1
+			If $iSelBits <= __QRC_DataCodewords($iSelV, $iE) * 8 Then
 				$iSelEcc = $iE
 				ExitLoop
 			EndIf
@@ -200,38 +200,38 @@ Func _QRCodeRef_Encode($vData, $sEcc = 'M', $iVersion = 0, $sMode = 'auto', $iMa
 	EndIf
 
 	; Build the data bit stream
-	$iDataCW = __QRCodeRef_DataCodewords($iSelV, $iSelEcc)
+	$iDataCW = __QRC_DataCodewords($iSelV, $iSelEcc)
 	$iCapBits = $iDataCW * 8
-	$iTotalCW = __QRCodeRef_RawCodewords($iSelV)
+	$iTotalCW = __QRC_RawCodewords($iSelV)
 	Local $aBuf[$iDataCW + 16]
 	$iBitLen = 0
 	If $bEci Then
-		__QRCodeRef_AppendBits($aBuf, $iBitLen, 0x7, 4)
-		__QRCodeRef_AppendEci($aBuf, $iBitLen, 26)
+		__QRC_AppendBits($aBuf, $iBitLen, 0x7, 4)
+		__QRC_AppendEci($aBuf, $iBitLen, 26)
 	EndIf
-	__QRCodeRef_AppendSegment($aBuf, $iBitLen, $iSelMode, $iSelV, $sText, $aBytes, $aKanji)
+	__QRC_AppendSegment($aBuf, $iBitLen, $iSelMode, $iSelV, $sText, $aBytes, $aKanji)
 	$iTerm = $iCapBits - $iBitLen
 	If $iTerm > 4 Then $iTerm = 4
-	If $iTerm > 0 Then __QRCodeRef_AppendBits($aBuf, $iBitLen, 0, $iTerm)
+	If $iTerm > 0 Then __QRC_AppendBits($aBuf, $iBitLen, 0, $iTerm)
 	While BitAND($iBitLen, 7) <> 0
-		__QRCodeRef_AppendBits($aBuf, $iBitLen, 0, 1)
+		__QRC_AppendBits($aBuf, $iBitLen, 0, 1)
 	WEnd
 	$iPadIdx = 0
 	While BitShift($iBitLen, 3) < $iDataCW
-		__QRCodeRef_AppendBits($aBuf, $iBitLen, ($iPadIdx = 0 ? 0xEC : 0x11), 8)
+		__QRC_AppendBits($aBuf, $iBitLen, ($iPadIdx = 0 ? 0xEC : 0x11), 8)
 		$iPadIdx = 1 - $iPadIdx
 	WEnd
 
 	; Split into blocks, compute Reed-Solomon codes, interleave
-	__QRCodeRef_GFInit()
-	$iNumBlocks = $__g_aQRCodeRefBlocks[$iSelEcc][$iSelV - 1]
-	$iECLen = $__g_aQRCodeRefEccPerBlock[$iSelEcc][$iSelV - 1]
+	__QRC_GFInit()
+	$iNumBlocks = $__g_aQRCBlocks[$iSelEcc][$iSelV - 1]
+	$iECLen = $__g_aQRCEccPerBlock[$iSelEcc][$iSelV - 1]
 	$iShortLen = Int($iDataCW / $iNumBlocks)
 	$iLongCount = Mod($iDataCW, $iNumBlocks)
 	$iShortCount = $iNumBlocks - $iLongCount
 	$iTotalEC = $iTotalCW - $iDataCW
 	$iMaxLen = $iShortLen + ($iLongCount > 0 ? 1 : 0)
-	$aGen = __QRCodeRef_RSGenerator($iECLen)
+	$aGen = __QRC_RSGenerator($iECLen)
 	; AutoIt has no arrays of arrays: use rectangular 2D arrays [block][codeword index]
 	Local $aBlockData[$iNumBlocks][$iMaxLen]
 	Local $aBlockEcc[$iNumBlocks][$iECLen]
@@ -242,7 +242,7 @@ Func _QRCodeRef_Encode($vData, $sEcc = 'M', $iVersion = 0, $sMode = 'auto', $iMa
 		For $i = 0 To $iLen - 1
 			$aBlockData[$b][$i] = $aBuf[$iOffset + $i]
 		Next
-		$aRem = __QRCodeRef_RSRemainder($aBuf, $iOffset, $iLen, $aGen, $iECLen)
+		$aRem = __QRC_RSRemainder($aBuf, $iOffset, $iLen, $aGen, $iECLen)
 		For $i = 0 To $iECLen - 1
 			$aBlockEcc[$b][$i] = $aRem[$i]
 		Next
@@ -279,28 +279,28 @@ Func _QRCodeRef_Encode($vData, $sEcc = 'M', $iVersion = 0, $sMode = 'auto', $iMa
 
 	; Timing patterns
 	For $i = 0 To $iSize - 1
-		__QRCodeRef_SetFunc($aMod, $aFunc, 6, $i, (Mod($i, 2) = 0 ? 1 : 0))
-		__QRCodeRef_SetFunc($aMod, $aFunc, $i, 6, (Mod($i, 2) = 0 ? 1 : 0))
+		__QRC_SetFunc($aMod, $aFunc, 6, $i, (Mod($i, 2) = 0 ? 1 : 0))
+		__QRC_SetFunc($aMod, $aFunc, $i, 6, (Mod($i, 2) = 0 ? 1 : 0))
 	Next
 	; Finder patterns and separators
-	__QRCodeRef_DrawFinder($aMod, $aFunc, 3, 3, $iSize)
-	__QRCodeRef_DrawFinder($aMod, $aFunc, $iSize - 4, 3, $iSize)
-	__QRCodeRef_DrawFinder($aMod, $aFunc, 3, $iSize - 4, $iSize)
+	__QRC_DrawFinder($aMod, $aFunc, 3, 3, $iSize)
+	__QRC_DrawFinder($aMod, $aFunc, $iSize - 4, 3, $iSize)
+	__QRC_DrawFinder($aMod, $aFunc, 3, $iSize - 4, $iSize)
 	; Alignment patterns
-	$aPos = __QRCodeRef_AlignmentPositions($iSelV)
+	$aPos = __QRC_AlignmentPositions($iSelV)
 	$iN = UBound($aPos)
 	If $iN > 0 Then
 		For $i = 0 To $iN - 1
 			For $iJ = 0 To $iN - 1
 				If Not (($i = 0 And $iJ = 0) Or ($i = 0 And $iJ = $iN - 1) Or ($i = $iN - 1 And $iJ = 0)) Then
-					__QRCodeRef_DrawAlignment($aMod, $aFunc, $aPos[$i], $aPos[$iJ], $iSize)
+					__QRC_DrawAlignment($aMod, $aFunc, $aPos[$i], $aPos[$iJ], $iSize)
 				EndIf
 			Next
 		Next
 	EndIf
 	; Reserve format area, then version area
-	__QRCodeRef_DrawFormat($aMod, $aFunc, $iSize, $iSelEcc, 0)
-	If $iSelV >= 7 Then __QRCodeRef_DrawVersion($aMod, $aFunc, $iSize, $iSelV)
+	__QRC_DrawFormat($aMod, $aFunc, $iSize, $iSelEcc, 0)
+	If $iSelV >= 7 Then __QRC_DrawVersion($aMod, $aFunc, $iSize, $iSelV)
 
 	; Place data bits in zigzag order
 	$iBitLen = 0
@@ -344,8 +344,8 @@ Func _QRCodeRef_Encode($vData, $sEcc = 'M', $iVersion = 0, $sMode = 'auto', $iMa
 	$iBestPenalty = -1
 	For $i = $iMaskStart To $iMaskEnd
 		; Evaluate each candidate as the complete final symbol: format bits for that mask included
-		__QRCodeRef_DrawFormat($aMod, $aFunc, $iSize, $iSelEcc, $i)
-		$iPenalty = __QRCodeRef_CalcPenalty($aMod, $aFunc, $iSize, $i)
+		__QRC_DrawFormat($aMod, $aFunc, $iSize, $iSelEcc, $i)
+		$iPenalty = __QRC_CalcPenalty($aMod, $aFunc, $iSize, $i)
 		If $iBestPenalty < 0 Or $iPenalty < $iBestPenalty Then
 			$iBestPenalty = $iPenalty
 			$iBestMask = $i
@@ -355,22 +355,22 @@ Func _QRCodeRef_Encode($vData, $sEcc = 'M', $iVersion = 0, $sMode = 'auto', $iMa
 	For $iY = 0 To $iSize - 1
 		For $iX = 0 To $iSize - 1
 			If Not $aFunc[$iY][$iX] Then
-				$aMod[$iY][$iX] = BitXOR($aMod[$iY][$iX], __QRCodeRef_MaskBit($iX, $iY, $iBestMask))
+				$aMod[$iY][$iX] = BitXOR($aMod[$iY][$iX], __QRC_MaskBit($iX, $iY, $iBestMask))
 			EndIf
 		Next
 	Next
-	__QRCodeRef_DrawFormat($aMod, $aFunc, $iSize, $iSelEcc, $iBestMask)
+	__QRC_DrawFormat($aMod, $aFunc, $iSize, $iSelEcc, $iBestMask)
 
 	; Result object: metadata plus one string per module row
-	Dim $aQR[$QRREF_OBJ_ROW0 + $iSize]
-	$aQR[$QRREF_OBJ_VERSION] = $iSelV
-	$aQR[$QRREF_OBJ_ECC] = $iSelEcc
-	$aQR[$QRREF_OBJ_MASK] = $iBestMask
-	$aQR[$QRREF_OBJ_SIZE] = $iSize
-	$aQR[$QRREF_OBJ_MODE] = __QRCodeRef_ModeName($iSelMode)
-	$aQR[$QRREF_OBJ_PENALTY] = $iBestPenalty
-	$aQR[$QRREF_OBJ_ECI] = $bEci
-	$aQR[$QRREF_OBJ_DATA] = $iDataCW
+	Dim $aQR[$QRC_OBJ_ROW0 + $iSize]
+	$aQR[$QRC_OBJ_VERSION] = $iSelV
+	$aQR[$QRC_OBJ_ECC] = $iSelEcc
+	$aQR[$QRC_OBJ_MASK] = $iBestMask
+	$aQR[$QRC_OBJ_SIZE] = $iSize
+	$aQR[$QRC_OBJ_MODE] = __QRC_ModeName($iSelMode)
+	$aQR[$QRC_OBJ_PENALTY] = $iBestPenalty
+	$aQR[$QRC_OBJ_ECI] = $bEci
+	$aQR[$QRC_OBJ_DATA] = $iDataCW
 	Local $sRowOut
 	For $iY = 0 To $iSize - 1
 		$sRowOut = ''
@@ -381,85 +381,85 @@ Func _QRCodeRef_Encode($vData, $sEcc = 'M', $iVersion = 0, $sMode = 'auto', $iMa
 				$sRowOut &= '0'
 			EndIf
 		Next
-		$aQR[$QRREF_OBJ_ROW0 + $iY] = $sRowOut
+		$aQR[$QRC_OBJ_ROW0 + $iY] = $sRowOut
 	Next
 	Return SetError(0, 0, $aQR)
 EndFunc
 
 
 ; #FUNCTION# ====================================================================================================================
-; Name ..........: _QRCodeRef_GetVersion
+; Name ..........: _QRC_GetVersion
 ; Description ...: Returns the QR Code version (1-40) of a QR object.
 ; ===============================================================================================================================
-Func _QRCodeRef_GetVersion($aQR)
-	If Not __QRCodeRef_IsObject($aQR) Then Return SetError(1, 0, 0)
-	Return SetError(0, 0, $aQR[$QRREF_OBJ_VERSION])
+Func _QRC_GetVersion($aQR)
+	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, 0)
+	Return SetError(0, 0, $aQR[$QRC_OBJ_VERSION])
 EndFunc
 
 
 ; #FUNCTION# ====================================================================================================================
-; Name ..........: _QRCodeRef_GetErrorLevel
+; Name ..........: _QRC_GetErrorLevel
 ; Description ...: Returns the error correction level letter ("L", "M", "Q" or "H") of a QR object.
 ; ===============================================================================================================================
-Func _QRCodeRef_GetErrorLevel($aQR)
-	If Not __QRCodeRef_IsObject($aQR) Then Return SetError(1, 0, '')
+Func _QRC_GetErrorLevel($aQR)
+	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, '')
 	Local $aNames[4] = ['L', 'M', 'Q', 'H']
-	Return SetError(0, 0, $aNames[$aQR[$QRREF_OBJ_ECC]])
+	Return SetError(0, 0, $aNames[$aQR[$QRC_OBJ_ECC]])
 EndFunc
 
 
 ; #FUNCTION# ====================================================================================================================
-; Name ..........: _QRCodeRef_GetMask
+; Name ..........: _QRC_GetMask
 ; Description ...: Returns the mask number (0-7) of a QR object.
 ; ===============================================================================================================================
-Func _QRCodeRef_GetMask($aQR)
-	If Not __QRCodeRef_IsObject($aQR) Then Return SetError(1, 0, -1)
-	Return SetError(0, 0, $aQR[$QRREF_OBJ_MASK])
+Func _QRC_GetMask($aQR)
+	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, -1)
+	Return SetError(0, 0, $aQR[$QRC_OBJ_MASK])
 EndFunc
 
 
 ; #FUNCTION# ====================================================================================================================
-; Name ..........: _QRCodeRef_GetSize
+; Name ..........: _QRC_GetSize
 ; Description ...: Returns the module count per side of a QR object (21 to 177).
 ; ===============================================================================================================================
-Func _QRCodeRef_GetSize($aQR)
-	If Not __QRCodeRef_IsObject($aQR) Then Return SetError(1, 0, 0)
-	Return SetError(0, 0, $aQR[$QRREF_OBJ_SIZE])
+Func _QRC_GetSize($aQR)
+	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, 0)
+	Return SetError(0, 0, $aQR[$QRC_OBJ_SIZE])
 EndFunc
 
 
 ; #FUNCTION# ====================================================================================================================
-; Name ..........: _QRCodeRef_GetMode
+; Name ..........: _QRC_GetMode
 ; Description ...: Returns the encoding mode name used by the QR object.
 ; ===============================================================================================================================
-Func _QRCodeRef_GetMode($aQR)
-	If Not __QRCodeRef_IsObject($aQR) Then Return SetError(1, 0, '')
-	Return SetError(0, 0, $aQR[$QRREF_OBJ_MODE])
+Func _QRC_GetMode($aQR)
+	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, '')
+	Return SetError(0, 0, $aQR[$QRC_OBJ_MODE])
 EndFunc
 
 
 ; #FUNCTION# ====================================================================================================================
-; Name ..........: _QRCodeRef_GetPenalty
+; Name ..........: _QRC_GetPenalty
 ; Description ...: Returns the penalty score of the chosen mask.
 ; ===============================================================================================================================
-Func _QRCodeRef_GetPenalty($aQR)
-	If Not __QRCodeRef_IsObject($aQR) Then Return SetError(1, 0, -1)
-	Return SetError(0, 0, $aQR[$QRREF_OBJ_PENALTY])
+Func _QRC_GetPenalty($aQR)
+	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, -1)
+	Return SetError(0, 0, $aQR[$QRC_OBJ_PENALTY])
 EndFunc
 
 
 ; #FUNCTION# ====================================================================================================================
-; Name ..........: _QRCodeRef_GetMatrix
+; Name ..........: _QRC_GetMatrix
 ; Description ...: Returns a new 2D module matrix [y][x] (1 = dark, 0 = light) built from a QR object.
-; Remarks .......: The QR object itself stores rows as strings (see $QRREF_OBJ_ROW0); this helper is a convenience copy.
+; Remarks .......: The QR object itself stores rows as strings (see $QRC_OBJ_ROW0); this helper is a convenience copy.
 ; ===============================================================================================================================
-Func _QRCodeRef_GetMatrix($aQR)
-	If Not __QRCodeRef_IsObject($aQR) Then Return SetError(1, 0, 0)
-	Local $iSize = $aQR[$QRREF_OBJ_SIZE]
+Func _QRC_GetMatrix($aQR)
+	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, 0)
+	Local $iSize = $aQR[$QRC_OBJ_SIZE]
 	Local $aM[$iSize][$iSize]
 	Local $iX, $iY, $sRow
 	For $iY = 0 To $iSize - 1
-		$sRow = $aQR[$QRREF_OBJ_ROW0 + $iY]
+		$sRow = $aQR[$QRC_OBJ_ROW0 + $iY]
 		For $iX = 0 To $iSize - 1
 			If StringMid($sRow, $iX + 1, 1) = '1' Then
 				$aM[$iY][$iX] = 1
@@ -473,17 +473,17 @@ EndFunc
 
 
 ; #FUNCTION# ====================================================================================================================
-; Name ..........: _QRCodeRef_ToString
+; Name ..........: _QRC_ToString
 ; Description ...: Renders a QR object as an ASCII string.
-; Syntax ........: _QRCodeRef_ToString($aQR, $iBorder = 4, $sDark = "##", $sLight = "  ")
+; Syntax ........: _QRC_ToString($aQR, $iBorder = 4, $sDark = "##", $sLight = "  ")
 ; Return values .: Success     String with lines separated by @CRLF (no trailing line break).
 ;                  Failure     "" and @error 1 (bad object), 2 (bad border) or 3 (bad module strings).
 ; ===============================================================================================================================
-Func _QRCodeRef_ToString($aQR, $iBorder = 4, $sDark = '##', $sLight = '  ')
-	If Not __QRCodeRef_IsObject($aQR) Then Return SetError(1, 0, '')
-	If Not __QRCodeRef_IsInteger($iBorder) Or $iBorder < 0 Or $iBorder > 64 Then Return SetError(2, 0, '')
+Func _QRC_ToString($aQR, $iBorder = 4, $sDark = '##', $sLight = '  ')
+	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, '')
+	If Not __QRC_IsInteger($iBorder) Or $iBorder < 0 Or $iBorder > 64 Then Return SetError(2, 0, '')
 	If $sDark = '' Or $sLight = '' Or StringInStr($sDark, @CR) Or StringInStr($sDark, @LF) Or StringInStr($sLight, @CR) Or StringInStr($sLight, @LF) Then Return SetError(3, 0, '')
-	Local $iSize = $aQR[$QRREF_OBJ_SIZE]
+	Local $iSize = $aQR[$QRC_OBJ_SIZE]
 	Local $sBorder = '', $sLine, $sOut = '', $sRow
 	Local $iX, $iY, $iB
 	For $iB = 1 To $iBorder + $iSize + $iBorder
@@ -494,7 +494,7 @@ Func _QRCodeRef_ToString($aQR, $iBorder = 4, $sDark = '##', $sLight = '  ')
 	Next
 	For $iY = 0 To $iSize - 1
 		$sLine = ''
-		$sRow = $aQR[$QRREF_OBJ_ROW0 + $iY]
+		$sRow = $aQR[$QRC_OBJ_ROW0 + $iY]
 		For $iB = 1 To $iBorder
 			$sLine &= $sLight
 		Next
@@ -520,23 +520,23 @@ EndFunc
 
 
 ; #FUNCTION# ====================================================================================================================
-; Name ..........: _QRCodeRef_GetSVG
+; Name ..........: _QRC_GetSVG
 ; Description ...: Returns a crisp SVG representation of a QR object as a string.
-; Syntax ........: _QRCodeRef_GetSVG($aQR, $iModuleSize = 4, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
+; Syntax ........: _QRC_GetSVG($aQR, $iModuleSize = 4, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
 ; Return values .: Success     SVG string.
 ;                  Failure     "" and @error 1 (bad object), 2 (bad size/border), 3 (bad color string).
 ; ===============================================================================================================================
-Func _QRCodeRef_GetSVG($aQR, $iModuleSize = 4, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
-	If Not __QRCodeRef_IsObject($aQR) Then Return SetError(1, 0, '')
-	If Not __QRCodeRef_IsInteger($iModuleSize) Or $iModuleSize < 1 Or $iModuleSize > 1000 Then Return SetError(2, 0, '')
-	If Not __QRCodeRef_IsInteger($iBorder) Or $iBorder < 0 Or $iBorder > 64 Then Return SetError(2, 0, '')
-	If Not __QRCodeRef_IsColor($sDark) Or Not __QRCodeRef_IsColor($sLight) Then Return SetError(3, 0, '')
-	Local $iSize = $aQR[$QRREF_OBJ_SIZE]
+Func _QRC_GetSVG($aQR, $iModuleSize = 4, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
+	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, '')
+	If Not __QRC_IsInteger($iModuleSize) Or $iModuleSize < 1 Or $iModuleSize > 1000 Then Return SetError(2, 0, '')
+	If Not __QRC_IsInteger($iBorder) Or $iBorder < 0 Or $iBorder > 64 Then Return SetError(2, 0, '')
+	If Not __QRC_IsColor($sDark) Or Not __QRC_IsColor($sLight) Then Return SetError(3, 0, '')
+	Local $iSize = $aQR[$QRC_OBJ_SIZE]
 	Local $iTotal = $iSize + 2 * $iBorder
 	Local $iPixel = $iTotal * $iModuleSize
 	Local $sSvg, $iY, $iX, $iX0, $sPath = '', $sRow
 	For $iY = 0 To $iSize - 1
-		$sRow = $aQR[$QRREF_OBJ_ROW0 + $iY]
+		$sRow = $aQR[$QRC_OBJ_ROW0 + $iY]
 		$iX = 0
 		While $iX < $iSize
 			If StringMid($sRow, $iX + 1, 1) = '1' Then
@@ -560,14 +560,14 @@ EndFunc
 
 
 ; #FUNCTION# ====================================================================================================================
-; Name ..........: _QRCodeRef_SaveSVG
+; Name ..........: _QRC_SaveSVG
 ; Description ...: Writes a QR object as an SVG file.
-; Syntax ........: _QRCodeRef_SaveSVG($aQR, $sPath, $iModuleSize = 4, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
+; Syntax ........: _QRC_SaveSVG($aQR, $sPath, $iModuleSize = 4, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
 ; Return values .: Success     Output path.
-;                  Failure     "" and @error from _QRCodeRef_GetSVG, or 4 when the file cannot be written.
+;                  Failure     "" and @error from _QRC_GetSVG, or 4 when the file cannot be written.
 ; ===============================================================================================================================
-Func _QRCodeRef_SaveSVG($aQR, $sPath, $iModuleSize = 4, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
-	Local $sSvg = _QRCodeRef_GetSVG($aQR, $iModuleSize, $iBorder, $sDark, $sLight)
+Func _QRC_SaveSVG($aQR, $sPath, $iModuleSize = 4, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
+	Local $sSvg = _QRC_GetSVG($aQR, $iModuleSize, $iBorder, $sDark, $sLight)
 	If @error Then Return SetError(@error, @extended, '')
 	If Not IsString($sPath) Or $sPath = '' Then Return SetError(4, 0, '')
 	Local $hFile = FileOpen($sPath, 2)
@@ -580,9 +580,9 @@ EndFunc
 
 
 ; #FUNCTION# ====================================================================================================================
-; Name ..........: _QRCodeRef_GetBMP
+; Name ..........: _QRC_GetBMP
 ; Description ...: Returns a 24-bit BMP image of a QR object as binary data.
-; Syntax ........: _QRCodeRef_GetBMP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
+; Syntax ........: _QRC_GetBMP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
 ; Return values .: Success     Binary BMP image (bottom-up DIB, quiet zone included).
 ;                  Failure     Empty binary and @error:
 ;                                 1 = bad QR object
@@ -591,11 +591,11 @@ EndFunc
 ;                                 5 = GDI+ failure
 ; Remarks .......: Raster limits: module size 1-128, border 0-64, image side 4096 pixels maximum.
 ; ===============================================================================================================================
-Func _QRCodeRef_GetBMP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
+Func _QRC_GetBMP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
 	Local $iDark, $iLight, $iPixels
-	If Not __QRCodeRef_ValidateRaster($aQR, $iModuleSize, $iBorder, $sDark, $sLight, $iDark, $iLight, $iPixels) Then Return SetError(@error, @extended, Binary(''))
+	If Not __QRC_ValidateRaster($aQR, $iModuleSize, $iBorder, $sDark, $sLight, $iDark, $iLight, $iPixels) Then Return SetError(@error, @extended, Binary(''))
 	If Not _GDIPlus_Startup() Then Return SetError(5, 0, Binary(''))
-	Local $hBmp = __QRCodeRef_DrawRaster($aQR, $iModuleSize, $iBorder, $iDark, $iLight, $iPixels)
+	Local $hBmp = __QRC_DrawRaster($aQR, $iModuleSize, $iBorder, $iDark, $iLight, $iPixels)
 	If @error Or $hBmp = 0 Then
 		_GDIPlus_Shutdown()
 		Return SetError(5, 0, Binary(''))
@@ -638,14 +638,14 @@ EndFunc
 
 
 ; #FUNCTION# ====================================================================================================================
-; Name ..........: _QRCodeRef_SaveBMP
+; Name ..........: _QRC_SaveBMP
 ; Description ...: Writes a QR object as a 24-bit BMP file.
-; Syntax ........: _QRCodeRef_SaveBMP($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
+; Syntax ........: _QRC_SaveBMP($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
 ; Return values .: Success     Output path.
-;                  Failure     "" and @error from _QRCodeRef_GetBMP, or 4 when the file cannot be written.
+;                  Failure     "" and @error from _QRC_GetBMP, or 4 when the file cannot be written.
 ; ===============================================================================================================================
-Func _QRCodeRef_SaveBMP($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
-	Local $bBmp = _QRCodeRef_GetBMP($aQR, $iModuleSize, $iBorder, $sDark, $sLight)
+Func _QRC_SaveBMP($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
+	Local $bBmp = _QRC_GetBMP($aQR, $iModuleSize, $iBorder, $sDark, $sLight)
 	If @error Then Return SetError(@error, @extended, '')
 	If Not IsString($sPath) Or $sPath = '' Then Return SetError(4, 0, '')
 	Local $hFile = FileOpen($sPath, 18)
@@ -661,9 +661,9 @@ EndFunc
 
 
 ; #FUNCTION# ====================================================================================================================
-; Name ..........: _QRCodeRef_SavePNG
+; Name ..........: _QRC_SavePNG
 ; Description ...: Writes a QR object as a 24-bit PNG file using the Windows GDI+ PNG encoder.
-; Syntax ........: _QRCodeRef_SavePNG($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
+; Syntax ........: _QRC_SavePNG($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
 ; Return values .: Success     Output path.
 ;                  Failure     "" and @error:
 ;                                 1 = bad QR object
@@ -673,12 +673,12 @@ EndFunc
 ;                                 5 = GDI+ startup/encoder failure
 ; Remarks .......: The file extension is free; the PNG encoder is chosen explicitly.
 ; ===============================================================================================================================
-Func _QRCodeRef_SavePNG($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
+Func _QRC_SavePNG($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
 	Local $iDark, $iLight, $iPixels
-	If Not __QRCodeRef_ValidateRaster($aQR, $iModuleSize, $iBorder, $sDark, $sLight, $iDark, $iLight, $iPixels) Then Return SetError(@error, @extended, '')
+	If Not __QRC_ValidateRaster($aQR, $iModuleSize, $iBorder, $sDark, $sLight, $iDark, $iLight, $iPixels) Then Return SetError(@error, @extended, '')
 	If Not IsString($sPath) Or $sPath = '' Then Return SetError(4, 0, '')
 	If Not _GDIPlus_Startup() Then Return SetError(5, 0, '')
-	Local $hBmp = __QRCodeRef_DrawRaster($aQR, $iModuleSize, $iBorder, $iDark, $iLight, $iPixels)
+	Local $hBmp = __QRC_DrawRaster($aQR, $iModuleSize, $iBorder, $iDark, $iLight, $iPixels)
 	If @error Or $hBmp = 0 Then
 		_GDIPlus_Shutdown()
 		Return SetError(5, 0, '')
@@ -699,9 +699,9 @@ EndFunc
 
 
 ; #FUNCTION# ====================================================================================================================
-; Name ..........: _QRCodeRef_GetHBITMAP
+; Name ..........: _QRC_GetHBITMAP
 ; Description ...: Returns a GDI HBITMAP (24-bit, opaque) of a QR object.
-; Syntax ........: _QRCodeRef_GetHBITMAP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
+; Syntax ........: _QRC_GetHBITMAP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
 ; Return values .: Success     HBITMAP handle; the caller owns it and must release it with _WinAPI_DeleteObject().
 ;                  Failure     0 and @error:
 ;                                 1 = bad QR object
@@ -709,11 +709,11 @@ EndFunc
 ;                                 3 = color is not hex #RRGGBB, RRGGBB or 0xRRGGBB
 ;                                 5 = GDI+ failure
 ; ===============================================================================================================================
-Func _QRCodeRef_GetHBITMAP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
+Func _QRC_GetHBITMAP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
 	Local $iDark, $iLight, $iPixels
-	If Not __QRCodeRef_ValidateRaster($aQR, $iModuleSize, $iBorder, $sDark, $sLight, $iDark, $iLight, $iPixels) Then Return SetError(@error, @extended, 0)
+	If Not __QRC_ValidateRaster($aQR, $iModuleSize, $iBorder, $sDark, $sLight, $iDark, $iLight, $iPixels) Then Return SetError(@error, @extended, 0)
 	If Not _GDIPlus_Startup() Then Return SetError(5, 0, 0)
-	Local $hBmp = __QRCodeRef_DrawRaster($aQR, $iModuleSize, $iBorder, $iDark, $iLight, $iPixels)
+	Local $hBmp = __QRC_DrawRaster($aQR, $iModuleSize, $iBorder, $iDark, $iLight, $iPixels)
 	If @error Or $hBmp = 0 Then
 		_GDIPlus_Shutdown()
 		Return SetError(5, 0, 0)
@@ -728,15 +728,15 @@ EndFunc
 
 
 ; #FUNCTION# ====================================================================================================================
-; Name ..........: _QRCodeRef_SetClipboard
+; Name ..........: _QRC_SetClipboard
 ; Description ...: Copies a QR bitmap to the clipboard as a device-independent bitmap (CF_DIB).
-; Syntax ........: _QRCodeRef_SetClipboard($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
+; Syntax ........: _QRC_SetClipboard($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
 ; Return values .: Success     True; the previous clipboard contents are replaced.
-;                  Failure     False and @error from _QRCodeRef_GetBMP, or 6 when the clipboard is busy or refused the data.
+;                  Failure     False and @error from _QRC_GetBMP, or 6 when the clipboard is busy or refused the data.
 ; Remarks .......: Windows also exposes the CF_DIB as CF_BITMAP automatically, so Paint, Office and browsers can paste it.
 ; ===============================================================================================================================
-Func _QRCodeRef_SetClipboard($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
-	Local $bBmp = _QRCodeRef_GetBMP($aQR, $iModuleSize, $iBorder, $sDark, $sLight)
+Func _QRC_SetClipboard($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
+	Local $bBmp = _QRC_GetBMP($aQR, $iModuleSize, $iBorder, $sDark, $sLight)
 	If @error Then Return SetError(@error, @extended, False)
 	Local $bDib = BinaryMid($bBmp, 15) ; strip the 14-byte BITMAPFILEHEADER, keep BITMAPINFOHEADER + pixels
 	Local $iTry, $hMem = 0
@@ -754,32 +754,32 @@ EndFunc
 ; Internal helpers
 ; ================================================================================================================================
 
-Func __QRCodeRef_IsInteger($v)
+Func __QRC_IsInteger($v)
 	Return IsNumber($v) And $v = Int($v)
 EndFunc
 
 
-Func __QRCodeRef_IsObject($aQR)
+Func __QRC_IsObject($aQR)
 	If Not IsArray($aQR) Then Return False
 	If UBound($aQR, 0) <> 1 Then Return False
-	If Not __QRCodeRef_IsInteger($aQR[0]) Then Return False
-	Local $iSize = $aQR[$QRREF_OBJ_SIZE]
-	If Not __QRCodeRef_IsInteger($iSize) Or $iSize < 21 Or $iSize > 177 Then Return False
-	If UBound($aQR) <> $QRREF_OBJ_ROW0 + $iSize Then Return False
-	If Not IsString($aQR[$QRREF_OBJ_ROW0]) Then Return False
-	If StringLen($aQR[$QRREF_OBJ_ROW0]) <> $iSize Then Return False
+	If Not __QRC_IsInteger($aQR[0]) Then Return False
+	Local $iSize = $aQR[$QRC_OBJ_SIZE]
+	If Not __QRC_IsInteger($iSize) Or $iSize < 21 Or $iSize > 177 Then Return False
+	If UBound($aQR) <> $QRC_OBJ_ROW0 + $iSize Then Return False
+	If Not IsString($aQR[$QRC_OBJ_ROW0]) Then Return False
+	If StringLen($aQR[$QRC_OBJ_ROW0]) <> $iSize Then Return False
 	Return True
 EndFunc
 
 
-Func __QRCodeRef_IsColor($sColor)
+Func __QRC_IsColor($sColor)
 	If Not IsString($sColor) Or $sColor = '' Or StringLen($sColor) > 64 Then Return False
 	Return StringRegExp($sColor, '["<>&]') = 0
 EndFunc
 
 
 ; Parses a raster color (#RRGGBB, RRGGBB or 0xRRGGBB) into a 24-bit RGB value, or -1 when invalid.
-Func __QRCodeRef_ParseRasterColor($sColor)
+Func __QRC_ParseRasterColor($sColor)
 	If Not IsString($sColor) Then Return -1
 	Local $s = StringStripWS($sColor, 3)
 	If StringLeft($s, 1) = '#' Then
@@ -792,15 +792,15 @@ Func __QRCodeRef_ParseRasterColor($sColor)
 EndFunc
 
 
-Func __QRCodeRef_ValidateRaster($aQR, $iModuleSize, $iBorder, $sDark, $sLight, ByRef $iDark, ByRef $iLight, ByRef $iPixels)
+Func __QRC_ValidateRaster($aQR, $iModuleSize, $iBorder, $sDark, $sLight, ByRef $iDark, ByRef $iLight, ByRef $iPixels)
 	Local $iRgbDark, $iRgbLight
-	If Not __QRCodeRef_IsObject($aQR) Then Return SetError(1, 0, False)
-	If Not __QRCodeRef_IsInteger($iModuleSize) Or $iModuleSize < 1 Or $iModuleSize > 128 Then Return SetError(2, 0, False)
-	If Not __QRCodeRef_IsInteger($iBorder) Or $iBorder < 0 Or $iBorder > 64 Then Return SetError(2, 0, False)
-	$iPixels = ($aQR[$QRREF_OBJ_SIZE] + 2 * $iBorder) * $iModuleSize
+	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, False)
+	If Not __QRC_IsInteger($iModuleSize) Or $iModuleSize < 1 Or $iModuleSize > 128 Then Return SetError(2, 0, False)
+	If Not __QRC_IsInteger($iBorder) Or $iBorder < 0 Or $iBorder > 64 Then Return SetError(2, 0, False)
+	$iPixels = ($aQR[$QRC_OBJ_SIZE] + 2 * $iBorder) * $iModuleSize
 	If $iPixels > 4096 Then Return SetError(2, $iPixels, False)
-	$iRgbDark = __QRCodeRef_ParseRasterColor($sDark)
-	$iRgbLight = __QRCodeRef_ParseRasterColor($sLight)
+	$iRgbDark = __QRC_ParseRasterColor($sDark)
+	$iRgbLight = __QRC_ParseRasterColor($sLight)
 	If $iRgbDark < 0 Or $iRgbLight < 0 Then Return SetError(3, 0, False)
 	$iDark = BitOR(0xFF000000, $iRgbDark)
 	$iLight = BitOR(0xFF000000, $iRgbLight)
@@ -809,7 +809,7 @@ EndFunc
 
 
 ; Draws the QR modules on a fresh 24-bit GDI+ bitmap. The caller owns the returned bitmap and has already called _GDIPlus_Startup().
-Func __QRCodeRef_DrawRaster($aQR, $iModuleSize, $iBorder, $iDark, $iLight, $iPixels)
+Func __QRC_DrawRaster($aQR, $iModuleSize, $iBorder, $iDark, $iLight, $iPixels)
 	Local $hBmp = _GDIPlus_BitmapCreateFromScan0($iPixels, $iPixels, $GDIP_PXF24RGB)
 	If @error Or $hBmp = 0 Then Return SetError(5, 0, 0)
 	Local $hCtx = _GDIPlus_ImageGetGraphicsContext($hBmp)
@@ -828,9 +828,9 @@ Func __QRCodeRef_DrawRaster($aQR, $iModuleSize, $iBorder, $iDark, $iLight, $iPix
 		_GDIPlus_BitmapDispose($hBmp)
 		Return SetError(5, 0, 0)
 	EndIf
-	Local $iSize = $aQR[$QRREF_OBJ_SIZE], $iY, $iX, $iX0, $sRow
+	Local $iSize = $aQR[$QRC_OBJ_SIZE], $iY, $iX, $iX0, $sRow
 	For $iY = 0 To $iSize - 1
-		$sRow = $aQR[$QRREF_OBJ_ROW0 + $iY]
+		$sRow = $aQR[$QRC_OBJ_ROW0 + $iY]
 		$iX = 0
 		While $iX < $iSize
 			If StringMid($sRow, $iX + 1, 1) = '1' Then
@@ -850,27 +850,27 @@ Func __QRCodeRef_DrawRaster($aQR, $iModuleSize, $iBorder, $iDark, $iLight, $iPix
 EndFunc
 
 
-Func __QRCodeRef_ParseEcc($vEcc)
+Func __QRC_ParseEcc($vEcc)
 	If IsString($vEcc) Then
 		Switch StringUpper(StringStripWS($vEcc, 3))
 			Case 'L'
-				Return $QRREF_ECC_L
+				Return $QRC_ECC_L
 			Case 'M'
-				Return $QRREF_ECC_M
+				Return $QRC_ECC_M
 			Case 'Q'
-				Return $QRREF_ECC_Q
+				Return $QRC_ECC_Q
 			Case 'H'
-				Return $QRREF_ECC_H
+				Return $QRC_ECC_H
 			Case Else
 				Return -1
 		EndSwitch
 	EndIf
-	If __QRCodeRef_IsInteger($vEcc) And $vEcc >= 0 And $vEcc <= 3 Then Return Int($vEcc)
+	If __QRC_IsInteger($vEcc) And $vEcc >= 0 And $vEcc <= 3 Then Return Int($vEcc)
 	Return -1
 EndFunc
 
 
-Func __QRCodeRef_ParseMode($sMode)
+Func __QRC_ParseMode($sMode)
 	If Not IsString($sMode) Then Return -1
 	Switch StringLower(StringStripWS($sMode, 3))
 		Case 'auto', ''
@@ -889,7 +889,7 @@ Func __QRCodeRef_ParseMode($sMode)
 EndFunc
 
 
-Func __QRCodeRef_ModeName($iMode)
+Func __QRC_ModeName($iMode)
 	Switch $iMode
 		Case 1
 			Return 'numeric'
@@ -904,7 +904,7 @@ Func __QRCodeRef_ModeName($iMode)
 EndFunc
 
 
-Func __QRCodeRef_ToByteArray($vBin)
+Func __QRC_ToByteArray($vBin)
 	Local $iLen = BinaryLen($vBin)
 	Local $aBytes[$iLen]
 	If $iLen = 0 Then Return $aBytes
@@ -919,7 +919,7 @@ EndFunc
 
 
 ; Converts text to Shift-JIS bytes. Returns 0 unless every character maps to one valid QR Kanji double-byte.
-Func __QRCodeRef_KanjiBytes($sText)
+Func __QRC_KanjiBytes($sText)
 	Local $bSjis = _WinAPI_WideCharToMultiByte($sText, 932, True, True)
 	If @error Then Return 0
 	Local $iLen = BinaryLen($bSjis)
@@ -943,7 +943,7 @@ Func __QRCodeRef_KanjiBytes($sText)
 EndFunc
 
 
-Func __QRCodeRef_CharCountBits($iMode, $iVersion)
+Func __QRC_CharCountBits($iMode, $iVersion)
 	Local $iIdx = ($iVersion <= 9 ? 0 : ($iVersion <= 26 ? 1 : 2))
 	Local $aNumeric[3] = [10, 12, 14]
 	Local $aAlnum[3] = [9, 11, 13]
@@ -964,7 +964,7 @@ EndFunc
 
 
 ; Total bits for one segment including mode indicator, character count and ECI (when requested).
-Func __QRCodeRef_TotalBits($iVersion, $iMode, $iTextLen, $iByteLen, $iKanjiLen, $bEci)
+Func __QRC_TotalBits($iVersion, $iMode, $iTextLen, $iByteLen, $iKanjiLen, $bEci)
 	Local $iBits = 0, $iRem
 	Switch $iMode
 		Case 1
@@ -982,32 +982,32 @@ Func __QRCodeRef_TotalBits($iVersion, $iMode, $iTextLen, $iByteLen, $iKanjiLen, 
 		Case 8
 			$iBits = $iKanjiLen * 13
 	EndSwitch
-	$iBits += 4 + __QRCodeRef_CharCountBits($iMode, $iVersion)
+	$iBits += 4 + __QRC_CharCountBits($iMode, $iVersion)
 	If $bEci Then $iBits += 12
 	Return $iBits
 EndFunc
 
 
-Func __QRCodeRef_PickMode($iVersion, $iTextLen, $iByteLen, $iKanjiLen, $bNumOk, $bAlnumOk, $bKanjiOk, $bEci)
+Func __QRC_PickMode($iVersion, $iTextLen, $iByteLen, $iKanjiLen, $bNumOk, $bAlnumOk, $bKanjiOk, $bEci)
 	Local $iBestMode = 4
-	Local $iBestBits = __QRCodeRef_TotalBits($iVersion, 4, $iTextLen, $iByteLen, $iKanjiLen, $bEci)
+	Local $iBestBits = __QRC_TotalBits($iVersion, 4, $iTextLen, $iByteLen, $iKanjiLen, $bEci)
 	Local $iBits
 	If $bNumOk Then
-		$iBits = __QRCodeRef_TotalBits($iVersion, 1, $iTextLen, $iByteLen, $iKanjiLen, $bEci)
+		$iBits = __QRC_TotalBits($iVersion, 1, $iTextLen, $iByteLen, $iKanjiLen, $bEci)
 		If $iBits < $iBestBits Then
 			$iBestBits = $iBits
 			$iBestMode = 1
 		EndIf
 	EndIf
 	If $bAlnumOk Then
-		$iBits = __QRCodeRef_TotalBits($iVersion, 2, $iTextLen, $iByteLen, $iKanjiLen, $bEci)
+		$iBits = __QRC_TotalBits($iVersion, 2, $iTextLen, $iByteLen, $iKanjiLen, $bEci)
 		If $iBits < $iBestBits Then
 			$iBestBits = $iBits
 			$iBestMode = 2
 		EndIf
 	EndIf
 	If $bKanjiOk Then
-		$iBits = __QRCodeRef_TotalBits($iVersion, 8, $iTextLen, $iByteLen, $iKanjiLen, $bEci)
+		$iBits = __QRC_TotalBits($iVersion, 8, $iTextLen, $iByteLen, $iKanjiLen, $bEci)
 		If $iBits < $iBestBits Then
 			$iBestBits = $iBits
 			$iBestMode = 8
@@ -1017,7 +1017,7 @@ Func __QRCodeRef_PickMode($iVersion, $iTextLen, $iByteLen, $iKanjiLen, $bNumOk, 
 EndFunc
 
 
-Func __QRCodeRef_RawCodewords($iVersion)
+Func __QRC_RawCodewords($iVersion)
 	Local $iResult = (16 * $iVersion + 128) * $iVersion + 64
 	If $iVersion >= 2 Then
 		Local $iNumAlign = Int($iVersion / 7) + 2
@@ -1028,36 +1028,36 @@ Func __QRCodeRef_RawCodewords($iVersion)
 EndFunc
 
 
-Func __QRCodeRef_DataCodewords($iVersion, $iEcc)
-	Return __QRCodeRef_RawCodewords($iVersion) - $__g_aQRCodeRefEccPerBlock[$iEcc][$iVersion - 1] * $__g_aQRCodeRefBlocks[$iEcc][$iVersion - 1]
+Func __QRC_DataCodewords($iVersion, $iEcc)
+	Return __QRC_RawCodewords($iVersion) - $__g_aQRCEccPerBlock[$iEcc][$iVersion - 1] * $__g_aQRCBlocks[$iEcc][$iVersion - 1]
 EndFunc
 
 
-Func __QRCodeRef_GFInit()
-	If $__g_bQRCodeRefGFReady Then Return
+Func __QRC_GFInit()
+	If $__g_bQRCGFReady Then Return
 	Local $iX = 1, $i
 	For $i = 0 To 254
-		$__g_aQRCodeRefExp[$i] = $iX
-		$__g_aQRCodeRefLog[$iX] = $i
+		$__g_aQRCExp[$i] = $iX
+		$__g_aQRCLog[$iX] = $i
 		$iX = $iX * 2
 		If BitAND($iX, 0x100) Then $iX = BitXOR($iX, 0x11D)
 	Next
 	For $i = 255 To 511
-		$__g_aQRCodeRefExp[$i] = $__g_aQRCodeRefExp[$i - 255]
+		$__g_aQRCExp[$i] = $__g_aQRCExp[$i - 255]
 	Next
-	$__g_aQRCodeRefLog[0] = 0
-	$__g_bQRCodeRefGFReady = True
+	$__g_aQRCLog[0] = 0
+	$__g_bQRCGFReady = True
 EndFunc
 
 
-Func __QRCodeRef_GFMul($iA, $iB)
+Func __QRC_GFMul($iA, $iB)
 	If $iA = 0 Or $iB = 0 Then Return 0
-	Return $__g_aQRCodeRefExp[$__g_aQRCodeRefLog[$iA] + $__g_aQRCodeRefLog[$iB]]
+	Return $__g_aQRCExp[$__g_aQRCLog[$iA] + $__g_aQRCLog[$iB]]
 EndFunc
 
 
 ; Generator polynomial of the given degree; result[0] = 1 (leading coefficient).
-Func __QRCodeRef_RSGenerator($iDegree)
+Func __QRC_RSGenerator($iDegree)
 	Local $aGen[$iDegree + 1]
 	Local $i, $iJ, $iRoot = 1
 	For $i = 0 To $iDegree
@@ -1066,15 +1066,15 @@ Func __QRCodeRef_RSGenerator($iDegree)
 	$aGen[0] = 1
 	For $i = 0 To $iDegree - 1
 		For $iJ = $i + 1 To 1 Step -1
-			$aGen[$iJ] = BitXOR($aGen[$iJ], __QRCodeRef_GFMul($aGen[$iJ - 1], $iRoot))
+			$aGen[$iJ] = BitXOR($aGen[$iJ], __QRC_GFMul($aGen[$iJ - 1], $iRoot))
 		Next
-		$iRoot = __QRCodeRef_GFMul($iRoot, 2)
+		$iRoot = __QRC_GFMul($iRoot, 2)
 	Next
 	Return $aGen
 EndFunc
 
 
-Func __QRCodeRef_RSRemainder(ByRef $aData, $iOffset, $iDataLen, ByRef $aGen, $iECLen)
+Func __QRC_RSRemainder(ByRef $aData, $iOffset, $iDataLen, ByRef $aGen, $iECLen)
 	Local $aRem[$iECLen]
 	Local $i, $iJ, $iFactor, $iLogF
 	For $i = 0 To $iECLen - 1
@@ -1088,7 +1088,7 @@ Func __QRCodeRef_RSRemainder(ByRef $aData, $iOffset, $iDataLen, ByRef $aGen, $iE
 		$aRem[$iECLen - 1] = 0
 		If $iFactor <> 0 Then
 			For $iJ = 1 To $iECLen
-				$aRem[$iJ - 1] = BitXOR($aRem[$iJ - 1], __QRCodeRef_GFMul($iFactor, $aGen[$iJ]))
+				$aRem[$iJ - 1] = BitXOR($aRem[$iJ - 1], __QRC_GFMul($iFactor, $aGen[$iJ]))
 			Next
 		EndIf
 	Next
@@ -1096,7 +1096,7 @@ Func __QRCodeRef_RSRemainder(ByRef $aData, $iOffset, $iDataLen, ByRef $aGen, $iE
 EndFunc
 
 
-Func __QRCodeRef_AppendBits(ByRef $aBytes, ByRef $iBitLen, $iValue, $iCount)
+Func __QRC_AppendBits(ByRef $aBytes, ByRef $iBitLen, $iValue, $iCount)
 	Local $i, $iIdx, $iShift
 	For $i = $iCount - 1 To 0 Step -1
 		$iIdx = BitShift($iBitLen, 3)
@@ -1110,26 +1110,26 @@ Func __QRCodeRef_AppendBits(ByRef $aBytes, ByRef $iBitLen, $iValue, $iCount)
 EndFunc
 
 
-Func __QRCodeRef_AppendEci(ByRef $aBuf, ByRef $iBitLen, $iDesignator)
+Func __QRC_AppendEci(ByRef $aBuf, ByRef $iBitLen, $iDesignator)
 	If $iDesignator < 0 Or $iDesignator > 999999 Then Return SetError(1, 0, 0)
 	If $iDesignator < 128 Then
-		__QRCodeRef_AppendBits($aBuf, $iBitLen, $iDesignator, 8)
+		__QRC_AppendBits($aBuf, $iBitLen, $iDesignator, 8)
 	ElseIf $iDesignator < 16384 Then
-		__QRCodeRef_AppendBits($aBuf, $iBitLen, BitOR(0x8000, $iDesignator), 16)
+		__QRC_AppendBits($aBuf, $iBitLen, BitOR(0x8000, $iDesignator), 16)
 	Else
-		__QRCodeRef_AppendBits($aBuf, $iBitLen, BitOR(0xC00000, $iDesignator), 24)
+		__QRC_AppendBits($aBuf, $iBitLen, BitOR(0xC00000, $iDesignator), 24)
 	EndIf
 	Return SetError(0, 0, 0)
 EndFunc
 
 
-Func __QRCodeRef_AppendSegment(ByRef $aBuf, ByRef $iBitLen, $iMode, $iVersion, $sText, ByRef $aBytes, $aKanji)
+Func __QRC_AppendSegment(ByRef $aBuf, ByRef $iBitLen, $iMode, $iVersion, $sText, ByRef $aBytes, $aKanji)
 	Local $iLen, $iCount, $i, $iJ, $iDigit, $iVal, $iCh, $iPos, $iV0, $iV1, $iHi, $iLo, $iCode, $iBase, $iShifted
-	__QRCodeRef_AppendBits($aBuf, $iBitLen, $iMode, 4)
+	__QRC_AppendBits($aBuf, $iBitLen, $iMode, 4)
 	Switch $iMode
 		Case 1
 			$iLen = StringLen($sText)
-			__QRCodeRef_AppendBits($aBuf, $iBitLen, $iLen, __QRCodeRef_CharCountBits(1, $iVersion))
+			__QRC_AppendBits($aBuf, $iBitLen, $iLen, __QRC_CharCountBits(1, $iVersion))
 			$iPos = 1
 			While $iPos <= $iLen
 				$iCount = ($iPos + 2 <= $iLen ? 3 : $iLen - $iPos + 1)
@@ -1139,38 +1139,38 @@ Func __QRCodeRef_AppendSegment(ByRef $aBuf, ByRef $iBitLen, $iMode, $iVersion, $
 					$iVal = $iVal * 10 + $iDigit
 				Next
 				If $iCount = 3 Then
-					__QRCodeRef_AppendBits($aBuf, $iBitLen, $iVal, 10)
+					__QRC_AppendBits($aBuf, $iBitLen, $iVal, 10)
 				ElseIf $iCount = 2 Then
-					__QRCodeRef_AppendBits($aBuf, $iBitLen, $iVal, 7)
+					__QRC_AppendBits($aBuf, $iBitLen, $iVal, 7)
 				Else
-					__QRCodeRef_AppendBits($aBuf, $iBitLen, $iVal, 4)
+					__QRC_AppendBits($aBuf, $iBitLen, $iVal, 4)
 				EndIf
 				$iPos += $iCount
 			WEnd
 		Case 2
 			$iLen = StringLen($sText)
-			__QRCodeRef_AppendBits($aBuf, $iBitLen, $iLen, __QRCodeRef_CharCountBits(2, $iVersion))
+			__QRC_AppendBits($aBuf, $iBitLen, $iLen, __QRC_CharCountBits(2, $iVersion))
 			$iPos = 1
 			While $iPos <= $iLen
-				$iV0 = StringInStr($__QRCodeRef_ALNUM, StringMid($sText, $iPos, 1), 1) - 1
+				$iV0 = StringInStr($__QRC_ALNUM, StringMid($sText, $iPos, 1), 1) - 1
 				If $iPos + 1 <= $iLen Then
-					$iV1 = StringInStr($__QRCodeRef_ALNUM, StringMid($sText, $iPos + 1, 1), 1) - 1
-					__QRCodeRef_AppendBits($aBuf, $iBitLen, $iV0 * 45 + $iV1, 11)
+					$iV1 = StringInStr($__QRC_ALNUM, StringMid($sText, $iPos + 1, 1), 1) - 1
+					__QRC_AppendBits($aBuf, $iBitLen, $iV0 * 45 + $iV1, 11)
 					$iPos += 2
 				Else
-					__QRCodeRef_AppendBits($aBuf, $iBitLen, $iV0, 6)
+					__QRC_AppendBits($aBuf, $iBitLen, $iV0, 6)
 					$iPos += 1
 				EndIf
 			WEnd
 		Case 4
 			$iLen = UBound($aBytes)
-			__QRCodeRef_AppendBits($aBuf, $iBitLen, $iLen, __QRCodeRef_CharCountBits(4, $iVersion))
+			__QRC_AppendBits($aBuf, $iBitLen, $iLen, __QRC_CharCountBits(4, $iVersion))
 			For $i = 0 To $iLen - 1
-				__QRCodeRef_AppendBits($aBuf, $iBitLen, $aBytes[$i], 8)
+				__QRC_AppendBits($aBuf, $iBitLen, $aBytes[$i], 8)
 			Next
 		Case 8
 			$iLen = UBound($aKanji)
-			__QRCodeRef_AppendBits($aBuf, $iBitLen, Int($iLen / 2), __QRCodeRef_CharCountBits(8, $iVersion))
+			__QRC_AppendBits($aBuf, $iBitLen, Int($iLen / 2), __QRC_CharCountBits(8, $iVersion))
 			For $i = 0 To $iLen - 1 Step 2
 				$iHi = $aKanji[$i]
 				$iLo = $aKanji[$i + 1]
@@ -1181,14 +1181,14 @@ Func __QRCodeRef_AppendSegment(ByRef $aBuf, ByRef $iBitLen, $iMode, $iVersion, $
 					$iShifted = $iCode - 0xC140
 				EndIf
 				$iVal = BitAND(BitShift($iShifted, 8), 0xFF) * 0xC0 + BitAND($iShifted, 0xFF)
-				__QRCodeRef_AppendBits($aBuf, $iBitLen, $iVal, 13)
+				__QRC_AppendBits($aBuf, $iBitLen, $iVal, 13)
 			Next
 	EndSwitch
 EndFunc
 
 
 ; Alignment pattern center coordinates, including 6 (finder corners are skipped by the caller).
-Func __QRCodeRef_AlignmentPositions($iVersion)
+Func __QRC_AlignmentPositions($iVersion)
 	If $iVersion = 1 Then
 		Local $aEmpty[0]
 		Return $aEmpty
@@ -1223,13 +1223,13 @@ Func __QRCodeRef_AlignmentPositions($iVersion)
 EndFunc
 
 
-Func __QRCodeRef_SetFunc(ByRef $aMod, ByRef $aFunc, $iX, $iY, $iVal)
+Func __QRC_SetFunc(ByRef $aMod, ByRef $aFunc, $iX, $iY, $iVal)
 	$aMod[$iY][$iX] = $iVal
 	$aFunc[$iY][$iX] = True
 EndFunc
 
 
-Func __QRCodeRef_DrawFinder(ByRef $aMod, ByRef $aFunc, $iCx, $iCy, $iSize)
+Func __QRC_DrawFinder(ByRef $aMod, ByRef $aFunc, $iCx, $iCy, $iSize)
 	Local $iDx, $iDy, $iX, $iY, $iDist, $iVal
 	For $iDy = -4 To 4
 		For $iDx = -4 To 4
@@ -1243,14 +1243,14 @@ Func __QRCodeRef_DrawFinder(ByRef $aMod, ByRef $aFunc, $iCx, $iCy, $iSize)
 				Else
 					$iVal = 1
 				EndIf
-				__QRCodeRef_SetFunc($aMod, $aFunc, $iX, $iY, $iVal)
+				__QRC_SetFunc($aMod, $aFunc, $iX, $iY, $iVal)
 			EndIf
 		Next
 	Next
 EndFunc
 
 
-Func __QRCodeRef_DrawAlignment(ByRef $aMod, ByRef $aFunc, $iCx, $iCy, $iSize)
+Func __QRC_DrawAlignment(ByRef $aMod, ByRef $aFunc, $iCx, $iCy, $iSize)
 	Local $iDx, $iDy, $iX, $iY, $iDist, $iVal
 	For $iDy = -2 To 2
 		For $iDx = -2 To 2
@@ -1260,14 +1260,14 @@ Func __QRCodeRef_DrawAlignment(ByRef $aMod, ByRef $aFunc, $iCx, $iCy, $iSize)
 				$iDist = Abs($iDx)
 				If Abs($iDy) > $iDist Then $iDist = Abs($iDy)
 				$iVal = ($iDist <> 1 ? 1 : 0)
-				__QRCodeRef_SetFunc($aMod, $aFunc, $iX, $iY, $iVal)
+				__QRC_SetFunc($aMod, $aFunc, $iX, $iY, $iVal)
 			EndIf
 		Next
 	Next
 EndFunc
 
 
-Func __QRCodeRef_FormatBits($iEcc, $iMask)
+Func __QRC_FormatBits($iEcc, $iMask)
 	Local $aEcl[4] = [1, 0, 3, 2]
 	Local $iData = BitOR(BitShift($aEcl[$iEcc], -3), $iMask)
 	Local $iRem = $iData, $i
@@ -1278,7 +1278,7 @@ Func __QRCodeRef_FormatBits($iEcc, $iMask)
 EndFunc
 
 
-Func __QRCodeRef_VersionBits($iVersion)
+Func __QRC_VersionBits($iVersion)
 	Local $iRem = $iVersion, $i
 	For $i = 0 To 11
 		$iRem = BitXOR(BitShift($iRem, -1), BitAND(BitShift($iRem, 11), 1) * 0x1F25)
@@ -1287,45 +1287,45 @@ Func __QRCodeRef_VersionBits($iVersion)
 EndFunc
 
 
-Func __QRCodeRef_DrawFormat(ByRef $aMod, ByRef $aFunc, $iSize, $iEcc, $iMask)
-	Local $iBits = __QRCodeRef_FormatBits($iEcc, $iMask)
+Func __QRC_DrawFormat(ByRef $aMod, ByRef $aFunc, $iSize, $iEcc, $iMask)
+	Local $iBits = __QRC_FormatBits($iEcc, $iMask)
 	Local $i, $iBit
 	; First copy around the top-left finder
 	For $i = 0 To 5
-		__QRCodeRef_SetFunc($aMod, $aFunc, 8, $i, BitAND(BitShift($iBits, $i), 1))
+		__QRC_SetFunc($aMod, $aFunc, 8, $i, BitAND(BitShift($iBits, $i), 1))
 	Next
-	__QRCodeRef_SetFunc($aMod, $aFunc, 8, 7, BitAND(BitShift($iBits, 6), 1))
-	__QRCodeRef_SetFunc($aMod, $aFunc, 8, 8, BitAND(BitShift($iBits, 7), 1))
-	__QRCodeRef_SetFunc($aMod, $aFunc, 7, 8, BitAND(BitShift($iBits, 8), 1))
+	__QRC_SetFunc($aMod, $aFunc, 8, 7, BitAND(BitShift($iBits, 6), 1))
+	__QRC_SetFunc($aMod, $aFunc, 8, 8, BitAND(BitShift($iBits, 7), 1))
+	__QRC_SetFunc($aMod, $aFunc, 7, 8, BitAND(BitShift($iBits, 8), 1))
 	For $i = 9 To 14
-		__QRCodeRef_SetFunc($aMod, $aFunc, 14 - $i, 8, BitAND(BitShift($iBits, $i), 1))
+		__QRC_SetFunc($aMod, $aFunc, 14 - $i, 8, BitAND(BitShift($iBits, $i), 1))
 	Next
 	; Second copy: top-right column and bottom-left row
 	For $i = 0 To 7
-		__QRCodeRef_SetFunc($aMod, $aFunc, $iSize - 1 - $i, 8, BitAND(BitShift($iBits, $i), 1))
+		__QRC_SetFunc($aMod, $aFunc, $iSize - 1 - $i, 8, BitAND(BitShift($iBits, $i), 1))
 	Next
 	For $i = 8 To 14
-		__QRCodeRef_SetFunc($aMod, $aFunc, 8, $iSize - 15 + $i, BitAND(BitShift($iBits, $i), 1))
+		__QRC_SetFunc($aMod, $aFunc, 8, $iSize - 15 + $i, BitAND(BitShift($iBits, $i), 1))
 	Next
 	; Fixed dark module
-	__QRCodeRef_SetFunc($aMod, $aFunc, 8, $iSize - 8, 1)
+	__QRC_SetFunc($aMod, $aFunc, 8, $iSize - 8, 1)
 EndFunc
 
 
-Func __QRCodeRef_DrawVersion(ByRef $aMod, ByRef $aFunc, $iSize, $iVersion)
-	Local $iBits = __QRCodeRef_VersionBits($iVersion)
+Func __QRC_DrawVersion(ByRef $aMod, ByRef $aFunc, $iSize, $iVersion)
+	Local $iBits = __QRC_VersionBits($iVersion)
 	Local $i, $iA, $iB, $iBit
 	For $i = 0 To 17
 		$iBit = BitAND(BitShift($iBits, $i), 1)
 		$iA = $iSize - 11 + Mod($i, 3)
 		$iB = Int($i / 3)
-		__QRCodeRef_SetFunc($aMod, $aFunc, $iA, $iB, $iBit)
-		__QRCodeRef_SetFunc($aMod, $aFunc, $iB, $iA, $iBit)
+		__QRC_SetFunc($aMod, $aFunc, $iA, $iB, $iBit)
+		__QRC_SetFunc($aMod, $aFunc, $iB, $iA, $iBit)
 	Next
 EndFunc
 
 
-Func __QRCodeRef_MaskBit($iX, $iY, $iMask)
+Func __QRC_MaskBit($iX, $iY, $iMask)
 	Local $iP
 	Switch $iMask
 		Case 0
@@ -1352,7 +1352,7 @@ Func __QRCodeRef_MaskBit($iX, $iY, $iMask)
 EndFunc
 
 
-Func __QRCodeRef_CalcPenalty(ByRef $aMod, ByRef $aFunc, $iSize, $iMask)
+Func __QRC_CalcPenalty(ByRef $aMod, ByRef $aFunc, $iSize, $iMask)
 	Local $aM[$iSize][$iSize]
 	Local $aRows[$iSize]
 	Local $iX, $iY, $iRun, $iPrev, $iPenalty = 0, $iDark = 0, $iTotal = $iSize * $iSize
@@ -1364,7 +1364,7 @@ Func __QRCodeRef_CalcPenalty(ByRef $aMod, ByRef $aFunc, $iSize, $iMask)
 			If $aFunc[$iY][$iX] Then
 				$aM[$iY][$iX] = $aMod[$iY][$iX]
 			Else
-				$aM[$iY][$iX] = BitXOR($aMod[$iY][$iX], __QRCodeRef_MaskBit($iX, $iY, $iMask))
+				$aM[$iY][$iX] = BitXOR($aMod[$iY][$iX], __QRC_MaskBit($iX, $iY, $iMask))
 			EndIf
 			If $aM[$iY][$iX] Then
 				$sRow &= '1'
@@ -1390,7 +1390,7 @@ Func __QRCodeRef_CalcPenalty(ByRef $aMod, ByRef $aFunc, $iSize, $iMask)
 			EndIf
 		Next
 		If $iRun >= 5 Then $iPenalty += 3 + ($iRun - 5)
-		$iPenalty += __QRCodeRef_FinderPenalty($aRows[$iY])
+		$iPenalty += __QRC_FinderPenalty($aRows[$iY])
 	Next
 
 	; Rule 1 and rule 3, columns
@@ -1415,7 +1415,7 @@ Func __QRCodeRef_CalcPenalty(ByRef $aMod, ByRef $aFunc, $iSize, $iMask)
 			EndIf
 		Next
 		If $iRun >= 5 Then $iPenalty += 3 + ($iRun - 5)
-		$iPenalty += __QRCodeRef_FinderPenalty($sCol)
+		$iPenalty += __QRC_FinderPenalty($sCol)
 	Next
 
 	; Rule 2: 2x2 blocks of the same color
@@ -1435,14 +1435,14 @@ EndFunc
 
 ; N3 penalty for one row or column. The quiet zone outside the symbol counts as light,
 ; and both orientations (light before the 1011101 core, light after it) are scored.
-Func __QRCodeRef_FinderPenalty($sLine)
+Func __QRC_FinderPenalty($sLine)
 	Local $sPadded = '0000' & $sLine & '0000'
-	Return 40 * (__QRCodeRef_CountPattern($sPadded, '00001011101') + __QRCodeRef_CountPattern($sPadded, '10111010000'))
+	Return 40 * (__QRC_CountPattern($sPadded, '00001011101') + __QRC_CountPattern($sPadded, '10111010000'))
 EndFunc
 
 
 ; Counts overlapping occurrences of a literal pattern in a line.
-Func __QRCodeRef_CountPattern($sLine, $sPattern)
+Func __QRC_CountPattern($sLine, $sPattern)
 	Local $iCount = 0, $iPos = 1
 	While True
 		$iPos = StringInStr($sLine, $sPattern, 1, 1, $iPos)

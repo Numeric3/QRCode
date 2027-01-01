@@ -1,7 +1,7 @@
 # Prior-art study: QR Code UDFs on the AutoIt forums
 
 Study date: 2027-01-01
-Question: is `QRCodeRef.au3` the reference QR Code UDF in AutoIt, and what came before it?
+Question: is `QRC.au3` the reference QR Code UDF in AutoIt, and what came before it?
 
 This note records the evidence found on the two main AutoIt communities:
 
@@ -12,7 +12,7 @@ It answers three questions:
 
 1. Which QR Code encoder threads exist there?
 2. Do any of them encode QR Code in AutoIt script, or do they all wrap a binary?
-3. What makes `QRCodeRef` different, and how should it be named so it stays unambiguous?
+3. What makes `QRC` different, and how should it be named so it stays unambiguous?
 
 ## 1. Method
 
@@ -109,23 +109,27 @@ The review found two established naming conventions that the new UDF originally 
 
 Sharing those names would make the new UDF ambiguous at best and impossible to include next to the
 2024 wrapper at worst (AutoIt rejects two functions with the same name). To make the project unique
-and unambiguous, it was renamed:
+and unambiguous, it was renamed to a short, neutral `QRC` identity. (An intermediate name,
+`QRCodeRef`/`_QRCodeRef_`, was shortened to `_QRC_` so calls stay compact and the "reference" status
+lives in the documentation rather than in every API symbol.)
 
 | Before | After |
 | --- | --- |
-| File `QRCode.au3` | File `QRCodeRef.au3` |
-| Prefix `_QRCode_` | Prefix `_QRCodeRef_` |
-| Private functions `__QRCode_*` | Private functions `__QRCodeRef_*` |
-| Constants `$QR_OBJ_*`, `$QR_ECC_*` | Constants `$QRREF_OBJ_*`, `$QRREF_ECC_*` |
-| Internal tables `$__g_*QRCode*` | Internal tables `$__g_*QRCodeRef*` |
+| File `QRCode.au3` | File `QRC.au3` |
+| Prefix `_QRCode_` | Prefix `_QRC_` |
+| Private functions `__QRCode_*` | Private functions `__QRC_*` |
+| Constants `$QR_OBJ_*`, `$QR_ECC_*` | Constants `$QRC_OBJ_*`, `$QRC_ECC_*` |
+| Internal tables `$__g_*QRCode*` | Internal tables `$__g_*QRC*` |
 
 The repository itself is named `QRCode` (as requested), while the UDF file and all its public
-symbols carry the `QRCodeRef` identity. The renamed code was re-validated: Au3Check, 145-case batch
-(x86 and x64 identical), 92 API checks (x86 and x64) and 61 render checks (x86 and x64) all pass.
+symbols carry the `QRC` identity. `_QRC_` shares no prefix with either prior-art family (`_QR_*` and
+`_QRCode_*`), so no function name can collide, and a GitHub code search on 2027-01-01 returned no
+AutoIt occurrence of `_QRC_`. The final `QRC` code was re-validated: Au3Check, 145-case batch (x86
+and x64 identical), 92 API checks (x86 and x64) and 61 render checks (x86 and x64) all pass.
 
-## 6. What makes QRCodeRef the reference
+## 6. What makes QRC the reference
 
-| Criterion | Prior art found | QRCodeRef |
+| Criterion | Prior art found | QRC |
 | --- | --- | --- |
 | QR encoder written in AutoIt | none found | yes, complete Model 2 encoder |
 | Runtime dependencies | quricol.dll, Zint.dll, Rust DLL, BarCodeGenerator.dll | none; standard AutoIt includes only |
@@ -138,17 +142,17 @@ symbols carry the `QRCodeRef` identity. The renamed code was re-validated: Au3Ch
 | Outputs | files/clipboard/GDI+ bitmap | ASCII, SVG, 24-bit PNG, 24-bit BMP, HBITMAP, clipboard, plus 2D matrix copy |
 | Published verification | feature descriptions in forum posts | 145-case oracle batch, 92 API checks, 61 render checks, x86/x64 identical, zxing-cpp decoding |
 
-Scoped claim: within the English and German forum threads examined on 2027-01-01, `QRCodeRef` is
+Scoped claim: within the English and German forum threads examined on 2027-01-01, `QRC` is
 the only pure-AutoIt, full-standard QR Code Model 2 encoder, and the only one whose results are
 published together with oracle-verified tests for all 40 versions. It cannot be proven that no
 private or unindexed pure-AutoIt implementation exists elsewhere.
 
 The older wrappers remain valid tools for their users; they are simply not AutoIt encoders. Because
-`QRCodeRef` uses its own file name and prefix, it does not replace or conflict with them.
+`QRC` uses its own file name and prefix, it does not replace or conflict with them.
 
-## 7. Independent verification of QRCodeRef
+## 7. Independent verification of QRC
 
-- `Au3Check.exe -d QRCodeRef.au3` and `Example.au3`: 0 errors, 0 warnings.
+- `Au3Check.exe -d QRC.au3` and `Example.au3`: 0 errors, 0 warnings.
 - 145-case batch (versions 1-40, L/M/Q/H, modes, forced/auto masks, ECI, boost, UTF-8, emoji,
   binary, capacity boundaries), x86 and x64 outputs identical:
   - 137 exact matches with the corrected Segno 1.6.6 oracle;

@@ -1,6 +1,6 @@
-# QRCodeRef - pure AutoIt QR Code Model 2 reference UDF
+# QRC - pure AutoIt QR Code Model 2 reference UDF
 
-`QRCodeRef.au3` is a clean-room AutoIt implementation of QR Code Model 2 (ISO/IEC 18004).
+`QRC.au3` is a clean-room AutoIt implementation of QR Code Model 2 (ISO/IEC 18004).
 It encodes, renders and validates symbols without any third-party library, DLL, ActiveX or
 external executable:
 
@@ -13,7 +13,7 @@ external executable:
 - Renderers: ASCII text, SVG, 24-bit PNG, 24-bit BMP, HBITMAP and clipboard (CF_DIB)
 - Standard AutoIt includes only: `GDIPlus.au3`, `WinAPI.au3`, `Clipboard.au3`
 
-## Why `QRCodeRef`?
+## Why `QRC`?
 
 A prior-art review of the English AutoIt forum (autoitscript.com/forum) and the German forum
 (autoit.de) found many QR generators, but every encoder located there delegates the actual
@@ -21,18 +21,19 @@ encoding to a binary: `quricol.dll` (2012-2020), `Zint.dll` (2022), a Rust DLL b
 library (2024), or `BarCodeGenerator.dll` (2025). None of the threads examined implements QR
 encoding in AutoIt script. See [note.md](note.md) for the full study, dates and links.
 
-`QRCodeRef` was named to stay unambiguous next to those projects, which already use the file name
+`QRC` was named to stay unambiguous next to those projects, which already use the file name
 `QRCode.au3` and the function prefix `_QRCode_`:
 
 | Item | Legacy wrappers | This project |
 | --- | --- | --- |
-| Include file | `QRCode.au3`, `QRCreator.au3` | `QRCodeRef.au3` |
-| Function prefix | `_QRCode_`, `_QR_` | `_QRCodeRef_` |
-| Constants | - | `$QRREF_OBJ_*`, `$QRREF_ECC_*` |
+| Include file | `QRCode.au3`, `QRCreator.au3` | `QRC.au3` |
+| Function prefix | `_QRCode_`, `_QR_` | `_QRC_` |
+| Constants | - | `$QRC_OBJ_*`, `$QRC_ECC_*` |
 | Encoder | external DLL | pure AutoIt |
 
-Because every public symbol is prefixed `QRCodeRef`, it can coexist with the older wrappers in the
-same script or project without a function redefinition error.
+Because every public symbol is prefixed `_QRC_`, it can coexist with the older wrappers in the
+same script or project without a function redefinition error. The short neutral prefix keeps calls
+compact (`_QRC_Encode`, `_QRC_SavePNG`) and leaves the "reference" status to the documentation.
 
 ## Background: study of `bjguillot/qr`
 
@@ -58,7 +59,7 @@ the 40 versions with automatic selection, N1-N4 penalty scoring, ECI, boost and 
 
 | File | Purpose |
 | --- | --- |
-| `QRCodeRef.au3` | The UDF. `#include "QRCodeRef.au3"` in your script. |
+| `QRC.au3` | The UDF. `#include "QRC.au3"` in your script. |
 | `Example.au3` | Minimal runnable example; writes `demo_output\example.png/.bmp/.svg`. |
 | `Tests/Test_API.au3` | 92 self-checking encoder/API edge cases (x86 and x64). |
 | `Tests/Test_Render.au3` | 61 self-checking raster/clipboard/error cases (x86 and x64). |
@@ -69,25 +70,25 @@ the 40 versions with automatic selection, N1-N4 penalty scoring, ECI, boost and 
 ## Quick start
 
 ```autoit
-#include "QRCodeRef.au3"
+#include "QRC.au3"
 Opt('MustDeclareVars', 1)
 
-Local $aQR = _QRCodeRef_Encode('https://example.org', 'Q')
+Local $aQR = _QRC_Encode('https://example.org', 'Q')
 If @error Then Exit ConsoleWrite('error ' & @error & @CRLF)
 
-ConsoleWrite(_QRCodeRef_ToString($aQR, 2) & @CRLF)
-_QRCodeRef_SavePNG($aQR, @ScriptDir & '\qr.png', 8, 4)
-_QRCodeRef_SetClipboard($aQR)
+ConsoleWrite(_QRC_ToString($aQR, 2) & @CRLF)
+_QRC_SavePNG($aQR, @ScriptDir & '\qr.png', 8, 4)
+_QRC_SetClipboard($aQR)
 ```
 
 ## Encoding API
 
-### `_QRCodeRef_Encode($vData, $sEcc = 'M', $iVersion = 0, $sMode = 'auto', $iMask = -1, $bEci = False, $bBoostEcc = False)`
+### `_QRC_Encode($vData, $sEcc = 'M', $iVersion = 0, $sMode = 'auto', $iMask = -1, $bEci = False, $bBoostEcc = False)`
 
 | Parameter | Values | Meaning |
 | --- | --- | --- |
 | `$vData` | non-empty String or Binary | Text is encoded as UTF-8 in byte mode; Binary is byte-mode data. |
-| `$sEcc` | `'L'`, `'M'`, `'Q'`, `'H'` or `$QRREF_ECC_L/M/Q/H` | Requested error correction level. Case and surrounding spaces are ignored. |
+| `$sEcc` | `'L'`, `'M'`, `'Q'`, `'H'` or `$QRC_ECC_L/M/Q/H` | Requested error correction level. Case and surrounding spaces are ignored. |
 | `$iVersion` | `0` or `1..40` | `0` = smallest version that fits; otherwise forced version. |
 | `$sMode` | `'auto'`, `'numeric'`/`'num'`, `'alphanumeric'`/`'alnum'`, `'byte'`/`'binary'`, `'kanji'` | `auto` picks the single mode needing the fewest bits for the chosen version. |
 | `$iMask` | `-1` or `0..7` | `-1` = evaluate all masks and keep the lowest penalty; otherwise forced mask. |
@@ -124,18 +125,18 @@ A 2D matrix cannot be nested in an AutoIt array, so rows are stored as strings.
 
 | Constant | Index | Content |
 | --- | --- | --- |
-| `$QRREF_OBJ_VERSION` | 0 | Version 1..40 |
-| `$QRREF_OBJ_ECC` | 1 | Numeric level 0..3 (`$QRREF_ECC_L/M/Q/H`) |
-| `$QRREF_OBJ_MASK` | 2 | Chosen mask 0..7 |
-| `$QRREF_OBJ_SIZE` | 3 | Modules per side (17 + 4 * version) |
-| `$QRREF_OBJ_MODE` | 4 | `'numeric'`, `'alphanumeric'`, `'byte'` or `'kanji'` |
-| `$QRREF_OBJ_PENALTY` | 5 | Penalty score of the chosen mask |
-| `$QRREF_OBJ_ECI` | 6 | `True` when ECI 26 was emitted |
-| `$QRREF_OBJ_DATA` | 7 | Number of data codewords |
-| `$QRREF_OBJ_ROW0` | 8 | First row string; row `y` is `$aQR[$QRREF_OBJ_ROW0 + $y]` |
+| `$QRC_OBJ_VERSION` | 0 | Version 1..40 |
+| `$QRC_OBJ_ECC` | 1 | Numeric level 0..3 (`$QRC_ECC_L/M/Q/H`) |
+| `$QRC_OBJ_MASK` | 2 | Chosen mask 0..7 |
+| `$QRC_OBJ_SIZE` | 3 | Modules per side (17 + 4 * version) |
+| `$QRC_OBJ_MODE` | 4 | `'numeric'`, `'alphanumeric'`, `'byte'` or `'kanji'` |
+| `$QRC_OBJ_PENALTY` | 5 | Penalty score of the chosen mask |
+| `$QRC_OBJ_ECI` | 6 | `True` when ECI 26 was emitted |
+| `$QRC_OBJ_DATA` | 7 | Number of data codewords |
+| `$QRC_OBJ_ROW0` | 8 | First row string; row `y` is `$aQR[$QRC_OBJ_ROW0 + $y]` |
 
-Prefer the accessors: `_QRCodeRef_GetVersion`, `_QRCodeRef_GetErrorLevel` (letter), `_QRCodeRef_GetMask`,
-`_QRCodeRef_GetSize`, `_QRCodeRef_GetMode`, `_QRCodeRef_GetPenalty`, `_QRCodeRef_GetMatrix` (new 2D `[y][x]` copy, 1 = dark).
+Prefer the accessors: `_QRC_GetVersion`, `_QRC_GetErrorLevel` (letter), `_QRC_GetMask`,
+`_QRC_GetSize`, `_QRC_GetMode`, `_QRC_GetPenalty`, `_QRC_GetMatrix` (new 2D `[y][x]` copy, 1 = dark).
 Accessors return `0`, `-1` or `''` and set `@error = 1` when given something that is not a QR object.
 
 ### Mask selection and penalty
@@ -158,14 +159,14 @@ strings without `"`, `<`, `>` or `&`.
 
 | Function | Returns | Notes |
 | --- | --- | --- |
-| `_QRCodeRef_ToString($aQR, $iBorder = 4, $sDark = '##', $sLight = '  ')` | String | Lines joined by `@CRLF`, no trailing line break. Border 0..64. |
-| `_QRCodeRef_GetSVG($aQR, $iModuleSize = 4, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | String | Crisp vector SVG; one `<path>` containing all dark runs. Module size 1..1000, border 0..64. |
-| `_QRCodeRef_SaveSVG($aQR, $sPath, $iModuleSize = 4, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | Path or `''` | Error 4 when the file cannot be written. |
-| `_QRCodeRef_GetBMP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | Binary | 24-bit bottom-up BMP file image (header + DIB). |
-| `_QRCodeRef_SaveBMP($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | Path or `''` | Error 4 when the file cannot be written. |
-| `_QRCodeRef_SavePNG($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | Path or `''` | GDI+ PNG encoder chosen explicitly; the file extension is free. |
-| `_QRCodeRef_GetHBITMAP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | HBITMAP or `0` | Opaque 24-bit DDB. **Caller owns it: release with `_WinAPI_DeleteObject()`.** |
-| `_QRCodeRef_SetClipboard($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | `True`/`False` | Replaces the clipboard with CF_DIB; Windows also exposes CF_BITMAP. |
+| `_QRC_ToString($aQR, $iBorder = 4, $sDark = '##', $sLight = '  ')` | String | Lines joined by `@CRLF`, no trailing line break. Border 0..64. |
+| `_QRC_GetSVG($aQR, $iModuleSize = 4, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | String | Crisp vector SVG; one `<path>` containing all dark runs. Module size 1..1000, border 0..64. |
+| `_QRC_SaveSVG($aQR, $sPath, $iModuleSize = 4, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | Path or `''` | Error 4 when the file cannot be written. |
+| `_QRC_GetBMP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | Binary | 24-bit bottom-up BMP file image (header + DIB). |
+| `_QRC_SaveBMP($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | Path or `''` | Error 4 when the file cannot be written. |
+| `_QRC_SavePNG($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | Path or `''` | GDI+ PNG encoder chosen explicitly; the file extension is free. |
+| `_QRC_GetHBITMAP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | HBITMAP or `0` | Opaque 24-bit DDB. **Caller owns it: release with `_WinAPI_DeleteObject()`.** |
+| `_QRC_SetClipboard($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')` | `True`/`False` | Replaces the clipboard with CF_DIB; Windows also exposes CF_BITMAP. |
 
 Raster limits: module size 1..128, border 0..64, resulting image side at most 4096 pixels.
 Larger requests fail fast without allocating the bitmap.
@@ -190,7 +191,7 @@ Windows-only because they rely on the Windows GDI+ DLL.
 
 `Tests/Test_API.au3` and `Tests/Test_Render.au3` are self-checking: each prints `FAIL ...` lines for
 problems and ends with `SUMMARY pass=N fail=0`. They write temporary files under
-`@TempDir\QRCodeRef_Tests\` and exercise the clipboard. Run with both AutoIt architectures:
+`@TempDir\QRC_Tests\` and exercise the clipboard. Run with both AutoIt architectures:
 
 ```text
 Au3Check.exe -d Tests\Test_API.au3
@@ -202,7 +203,7 @@ AutoIt3_x64.exe Tests\Test_Render.au3
 
 ## Verification performed
 
-- `Au3Check.exe -d QRCodeRef.au3`: 0 errors, 0 warnings.
+- `Au3Check.exe -d QRC.au3`: 0 errors, 0 warnings.
 - 145-case matrix batch (versions 1-40, ECC L/M/Q/H, all modes, forced and automatic masks, ECI 26,
   boost, UTF-8/emoji, binary, boundaries) run under both AutoIt x86 and x64 with identical output:
   - 137 cases produced the exact same modules as the corrected Segno 1.6.6 oracle.
@@ -219,7 +220,7 @@ AutoIt3_x64.exe Tests\Test_Render.au3
   the Segno matrix (including custom colors, border 0, module size 1 and a 4070-pixel v40 PNG).
 - SVG geometry (path plus quiet zone) matches the oracle matrix; binary payload, UTF-8 + ECI, emoji and
   Kanji payloads round-trip through zxing-cpp.
-- All of the above was re-run after the rename to `QRCodeRef`/`_QRCodeRef_`.
+- All of the above was re-run after the rename to `QRC`/`_QRC_`.
 
 The Segno oracle was patched for its 1.6.6 padding bug: when the bit stream after the terminator is
 already byte-aligned, Segno adds one extra zero byte and drops the last pad codeword. The corrected
@@ -239,7 +240,7 @@ authors, links and method, is in [note.md](note.md). Summary:
   wrappers combines versions 1-40, L/M/Q/H, four modes, automatic version/mode/mask, N1-N4 penalty,
   ECI 26, boost ECC and multiple renderers.
 
-Uniqueness claim, scoped honestly: within the forum threads examined, `QRCodeRef` is the only
+Uniqueness claim, scoped honestly: within the forum threads examined, `QRC` is the only
 pure-AutoIt, full-standard QR encoder and the only one with published oracle-verified results for all
 40 versions. Private code and unindexed posts cannot be ruled out.
 
