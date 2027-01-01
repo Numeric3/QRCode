@@ -61,6 +61,7 @@ the 40 versions with automatic selection, N1-N4 penalty scoring, ECI, boost and 
 | --- | --- |
 | `QRC.au3` | The UDF. `#include "QRC.au3"` in your script. |
 | `Example.au3` | Minimal runnable example; writes `demo_output\example.png/.bmp/.svg`. |
+| `GuiExample.au3` | Displays a QR Code in a native AutoIt GUI via `_QRC_GetHBITMAP()` and `STM_SETIMAGE` (no temporary file). |
 | `Tests/Test_API.au3` | 92 self-checking encoder/API edge cases (x86 and x64). |
 | `Tests/Test_Render.au3` | 61 self-checking raster/clipboard/error cases (x86 and x64). |
 | `note.md` | Prior-art study of the English and German AutoIt forums. |
@@ -187,6 +188,47 @@ Raster functions call `_GDIPlus_Startup` / `_GDIPlus_Shutdown` themselves and ar
 that already uses GDI+ (the standard include keeps a reference count). PNG/BMP/HBITMAP/clipboard are
 Windows-only because they rely on the Windows GDI+ DLL.
 
+## Display in a GUI
+
+`_QRC_GetHBITMAP()` returns an opaque 24-bit `HBITMAP` that can be attached directly to a standard
+AutoIt Pic control, without writing a temporary file. Send `STM_SETIMAGE` to the control handle
+returned by `GUICtrlGetHandle()` (not to the control ID), with `0` (`IMAGE_BITMAP`) as `wParam`:
+
+```autoit
+#include <GUIConstantsEx.au3>
+#include <StaticConstants.au3>
+#include <SendMessage.au3>
+#include <WinAPI.au3>
+#include "QRC.au3"
+
+Opt('MustDeclareVars', 1)
+Local $aQR = _QRC_Encode('https://example.org', 'M')
+Local $iMod = 6, $iBorder = 4
+Local $iSide = $iMod * (_QRC_GetSize($aQR) + 2 * $iBorder)
+Local $hBmp = _QRC_GetHBITMAP($aQR, $iMod, $iBorder, '#000000', '#f0f0f0')
+If @error Then Exit ConsoleWrite('error ' & @error & @CRLF)
+
+Local $hGUI = GUICreate('QRC preview', $iSide + 32, $iSide + 32)
+GUISetBkColor(0xf0f0f0, $hGUI)
+Local $idPic = GUICtrlCreatePic('', 16, 16, $iSide, $iSide, $SS_BITMAP)
+_SendMessage(GUICtrlGetHandle($idPic), $STM_SETIMAGE, 0, $hBmp)
+GUISetState(@SW_SHOW, $hGUI)
+
+While 1
+	If GUIGetMsg() = $GUI_EVENT_CLOSE Then ExitLoop
+WEnd
+
+GUIDelete($hGUI)
+_WinAPI_DeleteObject($hBmp)
+```
+
+- The `HBITMAP` belongs to the caller: delete it with `_WinAPI_DeleteObject()` after `GUIDelete()`.
+- The bitmap is opaque; pass the window background color as `$sLight` so the symbol blends in.
+- Pixel side is `$iModuleSize * (modules + 2 * $iBorder)`; the maximum side is 4096 pixels.
+- [GuiExample.au3](GuiExample.au3) is the complete runnable version, with a caption label.
+- For an owner-drawn control, `_GDIPlus_BitmapCreateFromHBITMAP()` plus
+  `_GDIPlus_GraphicsDrawImageRect()` works as well. SVG output has no native AutoIt control.
+
 ## Tests
 
 `Tests/Test_API.au3` and `Tests/Test_Render.au3` are self-checking: each prints `FAIL ...` lines for
@@ -221,6 +263,8 @@ AutoIt3_x64.exe Tests\Test_Render.au3
 - SVG geometry (path plus quiet zone) matches the oracle matrix; binary payload, UTF-8 + ECI, emoji and
   Kanji payloads round-trip through zxing-cpp.
 - All of the above was re-run after the rename to `QRC`/`_QRC_`.
+- `GuiExample.au3` was run under x86 and x64; the displayed window was captured with `PrintWindow` and
+  decoded by zxing-cpp to `https://example.org/qr-reference` (level Q).
 
 The Segno oracle was patched for its 1.6.6 padding bug: when the bit stream after the terminator is
 already byte-aligned, Segno adds one extra zero byte and drops the last pad codeword. The corrected
