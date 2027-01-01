@@ -1,5 +1,7 @@
 # QRC - pure AutoIt QR Code Model 2 reference UDF
 
+**Author:** Numeric1 (Kalilou Sagnon) - **Version:** 1.0.0 - **License:** MIT
+
 `QRC.au3` is a clean-room AutoIt implementation of QR Code Model 2 (ISO/IEC 18004).
 It encodes, renders and validates symbols without any third-party library, DLL, ActiveX or
 external executable:
@@ -12,6 +14,17 @@ external executable:
 - String (UTF-8) or binary input
 - Renderers: ASCII text, SVG, 24-bit PNG, 24-bit BMP, HBITMAP and clipboard (CF_DIB)
 - Standard AutoIt includes only: `GDIPlus.au3`, `WinAPI.au3`, `Clipboard.au3`
+
+## Requirements
+
+- AutoIt 3.3.18.0, tested with both the x86 (`AutoIt3.exe`) and x64 (`AutoIt3_x64.exe`) builds;
+  `Au3Check -d` reports 0 errors and 0 warnings.
+- No third-party library, DLL, ActiveX, COM object or external executable. The standard includes
+  `GDIPlus.au3`, `WinAPI.au3` and `Clipboard.au3` are already included by `QRC.au3`.
+- Text and SVG rendering are pure AutoIt string operations. PNG, BMP, HBITMAP and clipboard rendering
+  require Windows because they call the GDI+ DLL.
+- `$QRC_VERSION` holds the UDF version string (`'1.0.0'`); see [CHANGELOG.md](CHANGELOG.md).
+- Task-oriented recipes and scanning tips are in [USAGE.md](USAGE.md).
 
 ## Why `QRC`?
 
@@ -62,8 +75,11 @@ the 40 versions with automatic selection, N1-N4 penalty scoring, ECI, boost and 
 | `QRC.au3` | The UDF. `#include "QRC.au3"` in your script. |
 | `Example.au3` | Minimal runnable example; writes `demo_output\example.png/.bmp/.svg`. |
 | `GuiExample.au3` | Displays a QR Code in a native AutoIt GUI via `_QRC_GetHBITMAP()` and `STM_SETIMAGE` (no temporary file). |
+| `USAGE.md` | Task-oriented cookbook (payloads, sizes, printing, GUI, clipboard, troubleshooting). |
+| `CHANGELOG.md` | Version history and verification notes. |
 | `Tests/Test_API.au3` | 92 self-checking encoder/API edge cases (x86 and x64). |
 | `Tests/Test_Render.au3` | 65 self-checking raster/clipboard/error cases (x86 and x64). |
+| `Tests/Bench.au3` | Informational timing probe for encoding and rendering. |
 | `note.md` | Prior-art study of the English and German AutoIt forums. |
 | `README.md` | This reference. |
 | `LICENSE` | MIT license. |
@@ -135,6 +151,8 @@ A 2D matrix cannot be nested in an AutoIt array, so rows are stored as strings.
 | `$QRC_OBJ_ECI` | 6 | `True` when ECI 26 was emitted |
 | `$QRC_OBJ_DATA` | 7 | Number of data codewords |
 | `$QRC_OBJ_ROW0` | 8 | First row string; row `y` is `$aQR[$QRC_OBJ_ROW0 + $y]` |
+
+Other public constants: `$QRC_ECC_L/M/Q/H` (numeric levels 0..3) and `$QRC_VERSION` (UDF version string).
 
 Prefer the accessors: `_QRC_GetVersion`, `_QRC_GetErrorLevel` (letter), `_QRC_GetMask`,
 `_QRC_GetSize`, `_QRC_GetMode`, `_QRC_GetPenalty`, `_QRC_GetMatrix` (new 2D `[y][x]` copy, 1 = dark).
@@ -233,7 +251,40 @@ _QRC_FreeHBITMAP($hBmp)
 - For an owner-drawn control, `_GDIPlus_BitmapCreateFromHBITMAP()` plus
   `_GDIPlus_GraphicsDrawImageRect()` works as well. SVG output has no native AutoIt control.
 
+## Performance
+
+Measured with `Tests/Bench.au3` on an Intel Core i5-4200M (2.50 GHz), Windows 10 Pro 10.0.19045,
+AutoIt 3.3.18.0. Encoding uses forced versions, ECC M, byte mode and the payload `BENCHMARK`; rendering
+uses version 10 (57 x 57 modules), module size 4, border 4. Values are milliseconds per call from one run
+and are indicative (CPU load, memory pressure and antivirus scanning can move them):
+
+| Operation | x86 (ms) | x64 (ms) |
+| --- | ---: | ---: |
+| `_QRC_Encode`, v1, automatic mask | 80.3 | 75.5 |
+| `_QRC_Encode`, v10, automatic mask | 652.2 | 620.8 |
+| `_QRC_Encode`, v25, automatic mask | 2798.7 | 2609.4 |
+| `_QRC_Encode`, v40, automatic mask | 6396.5 | 6031.7 |
+| `_QRC_Encode`, v1, forced mask 0 | 21.9 | 20.7 |
+| `_QRC_Encode`, v10, forced mask 0 | 198.4 | 187.8 |
+| `_QRC_Encode`, v25, forced mask 0 | 862.3 | 814.4 |
+| `_QRC_Encode`, v40, forced mask 0 | 1982.2 | 1863.0 |
+| `_QRC_ToString`, v10 | 9.9 | 9.3 |
+| `_QRC_GetSVG`, v10 | 19.8 | 20.2 |
+| `_QRC_GetMatrix`, v10 | 12.1 | 11.9 |
+| `_QRC_GetBMP`, v10 | 76.0 | 60.8 |
+| `_QRC_SaveBMP`, v10 | 74.9 | 72.3 |
+| `_QRC_SavePNG`, v10 | 76.3 | 74.7 |
+| `_QRC_GetHBITMAP` + `_QRC_FreeHBITMAP`, v10 | 65.5 | 84.0 |
+
+Automatic mask selection evaluates all eight masks on the final symbol and costs roughly 3.2 to 3.7 times
+a forced mask. Small symbols stay interactive (about 80 ms at version 1); a version-40 automatic-mask
+encode takes about 6 seconds in pure AutoIt, so if encoding time matters at high versions force a mask
+(`$iMask = 0..7`) instead of `-1`. Raster renderers include GDI+ startup and shutdown and take about
+60-85 ms for version 10 at 4 pixels per module.
+
 ## Tests
+
+Task-oriented examples, printing guidance and scanning tips are in [USAGE.md](USAGE.md).
 
 `Tests/Test_API.au3` and `Tests/Test_Render.au3` are self-checking: each prints `FAIL ...` lines for
 problems and ends with `SUMMARY pass=N fail=0`. They write temporary files under
@@ -270,6 +321,9 @@ AutoIt3_x64.exe Tests\Test_Render.au3
 - All of the above was re-run after the rename to `QRC`/`_QRC_`.
 - `GuiExample.au3` was run under x86 and x64; the displayed window was captured with `PrintWindow` and
   decoded by zxing-cpp to `https://example.org/qr-reference` (level Q).
+- `Tests/Bench.au3` was run under x86 and x64; the figures are in the Performance section.
+- The payload recipes in `USAGE.md` (URL, Wi-Fi, vCard, UTF-8 + ECI, binary, Kanji) were encoded, saved to
+  PNG and decoded with zxing-cpp to confirm the expected text and bytes.
 
 The Segno oracle was patched for its 1.6.6 padding bug: when the bit stream after the terminator is
 already byte-aligned, Segno adds one extra zero byte and drops the last pad codeword. The corrected
@@ -308,6 +362,10 @@ The design was informed by studying the small MIT-licensed C project
 approach and its custom stored-DEFLATE PNG writer were useful lessons, while this UDF adds full mode,
 version, ECC, mask and renderer coverage. Segno 1.6.6 and zxing-cpp 3.2.3 were used only as
 independent test oracles, not as runtime dependencies.
+
+## Author
+
+Numeric1 (Kalilou Sagnon) - GitHub: https://github.com/Numeric3
 
 ## License
 

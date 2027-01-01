@@ -1,20 +1,24 @@
-; #FUNCTION# ====================================================================================================================
-; Name ..........: QRC.au3
+; #INDEX# =======================================================================================================================
+; Title .........: QRC UDF - pure AutoIt QR Code Model 2 encoder
+; AutoIt Version : 3.3.18.0 (tested x86 and x64)
+; Language ......: English
+; Version ........: 1.0.0
+; Modified .......: 2027-01-01
 ; Description ...: Pure AutoIt QR Code Model 2 encoder (ISO/IEC 18004).
 ;                  Versions 1-40, error correction levels L/M/Q/H, numeric, alphanumeric, byte and Kanji modes,
 ;                  automatic mode and version selection, all eight masks with penalty scoring, ECI, optional
 ;                  error correction boosting, and pure AutoIt renderers (text, SVG, PNG, BMP, HBITMAP, clipboard).
-; Syntax ........: #include "QRC.au3"
-; Return values .: See individual functions.
-; Author ........: Built for Numeric3 - reference QR Code UDF (clean-room AutoIt implementation).
-; Remarks .......: No third-party library and no ActiveX; standard AutoIt includes only. Raster rendering uses
+;                  No third-party library and no ActiveX; standard AutoIt includes only. Raster rendering uses
 ;                  the Windows GDI+ DLL through the standard GDIPlus.au3 include.
-;                  Public API uses the unique _QRC_ prefix and the QRC.au3 include name, so it
-;                  cannot collide with the _QRCode_ / QRCode.au3 DLL wrappers published earlier on the AutoIt
-;                  forums. The QR object is an AutoIt array; use the public $QRC_OBJ_* indexes or the
-;                  _QRC_Get* accessor functions.
+;                  Public API uses the unique _QRC_ prefix and the QRC.au3 include name, so it cannot collide
+;                  with the _QRCode_ / QRCode.au3 DLL wrappers published earlier on the AutoIt forums. The QR
+;                  object is an AutoIt array; use the public $QRC_OBJ_* indexes or the _QRC_Get* accessors.
 ;                  Raster functions manage _GDIPlus_Startup/_GDIPlus_Shutdown themselves; the HBITMAP returned
 ;                  by _QRC_GetHBITMAP belongs to the caller, who must release it with _QRC_FreeHBITMAP().
+; Syntax ........: #include "QRC.au3"
+; Author ........: Numeric1
+; Link ..........: https://github.com/Numeric3/QRCode
+; License .......: MIT, Copyright (c) 2026-2027 Numeric1 (Kalilou Sagnon).
 ; ===============================================================================================================================
 #include-once
 #include <GDIPlus.au3>
@@ -22,6 +26,9 @@
 #include <Clipboard.au3>
 
 Opt('MustDeclareVars', 1)
+
+; UDF version (see CHANGELOG.md)
+Global Const $QRC_VERSION = '1.0.0'
 
 ; Error correction levels (also accepted as strings "L", "M", "Q", "H")
 Global Const $QRC_ECC_L = 0
@@ -83,7 +90,11 @@ Global $__g_bQRCGFReady = False
 ;                                 6 = data too long; @extended = required bits
 ;                                 7 = empty data
 ;                                 8 = data cannot be encoded in the forced mode
-; Author ........: Numeric3
+; Author ........: Numeric1
+; Remarks .......: With $iVersion = 0 the smallest version that fits is selected. Auto mode compares the exact
+;                  bit cost of the four modes for the candidate version (one segment only). With $iMask = -1
+;                  all eight masks are evaluated on the complete final symbol, format bits included; ties keep
+;                  the lower mask. $bBoostEcc raises the level within the selected version and never lowers it.
 ; ===============================================================================================================================
 Func _QRC_Encode($vData, $sEcc = 'M', $iVersion = 0, $sMode = 'auto', $iMask = -1, $bEci = False, $bBoostEcc = False)
 	Local $iEcc, $iModeReq, $bIsBin, $sText, $iTextLen, $iByteLen, $bNumOk, $bAlnumOk, $bKanjiOk
@@ -390,6 +401,11 @@ EndFunc
 ; #FUNCTION# ====================================================================================================================
 ; Name ..........: _QRC_GetVersion
 ; Description ...: Returns the QR Code version (1-40) of a QR object.
+; Syntax ........: _QRC_GetVersion($aQR)
+; Parameters ....: $aQR - QR object returned by _QRC_Encode.
+; Return values .: Success     Version number (1-40), @error = 0.
+;                  Failure     0 and @error = 1 when $aQR is not a valid QR object.
+; Author ........: Numeric1
 ; ===============================================================================================================================
 Func _QRC_GetVersion($aQR)
 	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, 0)
@@ -400,6 +416,13 @@ EndFunc
 ; #FUNCTION# ====================================================================================================================
 ; Name ..........: _QRC_GetErrorLevel
 ; Description ...: Returns the error correction level letter ("L", "M", "Q" or "H") of a QR object.
+; Syntax ........: _QRC_GetErrorLevel($aQR)
+; Parameters ....: $aQR - QR object returned by _QRC_Encode.
+; Return values .: Success     "L", "M", "Q" or "H", @error = 0.
+;                  Failure     "" and @error = 1 when $aQR is not a valid QR object.
+; Author ........: Numeric1
+; Remarks .......: The level may be higher than requested when boost ECC was used; use _QRC_GetErrorLevel to
+;                  read the effective level.
 ; ===============================================================================================================================
 Func _QRC_GetErrorLevel($aQR)
 	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, '')
@@ -411,6 +434,11 @@ EndFunc
 ; #FUNCTION# ====================================================================================================================
 ; Name ..........: _QRC_GetMask
 ; Description ...: Returns the mask number (0-7) of a QR object.
+; Syntax ........: _QRC_GetMask($aQR)
+; Parameters ....: $aQR - QR object returned by _QRC_Encode.
+; Return values .: Success     Mask number 0-7, @error = 0.
+;                  Failure     -1 and @error = 1 when $aQR is not a valid QR object.
+; Author ........: Numeric1
 ; ===============================================================================================================================
 Func _QRC_GetMask($aQR)
 	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, -1)
@@ -421,6 +449,13 @@ EndFunc
 ; #FUNCTION# ====================================================================================================================
 ; Name ..........: _QRC_GetSize
 ; Description ...: Returns the module count per side of a QR object (21 to 177).
+; Syntax ........: _QRC_GetSize($aQR)
+; Parameters ....: $aQR - QR object returned by _QRC_Encode.
+; Return values .: Success     Module count per side (21..177), @error = 0.
+;                  Failure     0 and @error = 1 when $aQR is not a valid QR object.
+; Author ........: Numeric1
+; Remarks .......: Version v gives 17 + 4 * v modules. Pixel side of a raster image is
+;                  $iModuleSize * (size + 2 * $iBorder).
 ; ===============================================================================================================================
 Func _QRC_GetSize($aQR)
 	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, 0)
@@ -431,6 +466,11 @@ EndFunc
 ; #FUNCTION# ====================================================================================================================
 ; Name ..........: _QRC_GetMode
 ; Description ...: Returns the encoding mode name used by the QR object.
+; Syntax ........: _QRC_GetMode($aQR)
+; Parameters ....: $aQR - QR object returned by _QRC_Encode.
+; Return values .: Success     "numeric", "alphanumeric", "byte" or "kanji", @error = 0.
+;                  Failure     "" and @error = 1 when $aQR is not a valid QR object.
+; Author ........: Numeric1
 ; ===============================================================================================================================
 Func _QRC_GetMode($aQR)
 	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, '')
@@ -441,6 +481,12 @@ EndFunc
 ; #FUNCTION# ====================================================================================================================
 ; Name ..........: _QRC_GetPenalty
 ; Description ...: Returns the penalty score of the chosen mask.
+; Syntax ........: _QRC_GetPenalty($aQR)
+; Parameters ....: $aQR - QR object returned by _QRC_Encode.
+; Return values .: Success     Penalty score (N1-N4 sum) of the chosen mask, @error = 0.
+;                  Failure     -1 and @error = 1 when $aQR is not a valid QR object.
+; Author ........: Numeric1
+; Remarks .......: For a forced mask the score is the one of that mask, not the lowest of the eight.
 ; ===============================================================================================================================
 Func _QRC_GetPenalty($aQR)
 	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, -1)
@@ -451,7 +497,13 @@ EndFunc
 ; #FUNCTION# ====================================================================================================================
 ; Name ..........: _QRC_GetMatrix
 ; Description ...: Returns a new 2D module matrix [y][x] (1 = dark, 0 = light) built from a QR object.
-; Remarks .......: The QR object itself stores rows as strings (see $QRC_OBJ_ROW0); this helper is a convenience copy.
+; Syntax ........: _QRC_GetMatrix($aQR)
+; Parameters ....: $aQR - QR object returned by _QRC_Encode.
+; Return values .: Success     Size x size 2D array indexed [y][x], @error = 0.
+;                  Failure     0 and @error = 1 when $aQR is not a valid QR object.
+; Author ........: Numeric1
+; Remarks .......: The QR object itself stores rows as strings (see $QRC_OBJ_ROW0); this helper is a convenience
+;                  copy. The matrix contains no quiet zone; add a border when rendering yourself.
 ; ===============================================================================================================================
 Func _QRC_GetMatrix($aQR)
 	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, 0)
@@ -476,8 +528,18 @@ EndFunc
 ; Name ..........: _QRC_ToString
 ; Description ...: Renders a QR object as an ASCII string.
 ; Syntax ........: _QRC_ToString($aQR, $iBorder = 4, $sDark = "##", $sLight = "  ")
+; Parameters ....: $aQR     - QR object returned by _QRC_Encode.
+;                  $iBorder - Quiet zone in modules, 0..64. Default 4.
+;                  $sDark   - Text used for dark modules; non-empty, no @CR or @LF. Default "##".
+;                  $sLight  - Text used for light modules; non-empty, no @CR or @LF. Default two spaces.
 ; Return values .: Success     String with lines separated by @CRLF (no trailing line break).
-;                  Failure     "" and @error 1 (bad object), 2 (bad border) or 3 (bad module strings).
+;                  Failure     "" and @error:
+;                                 1 = bad QR object
+;                                 2 = bad border
+;                                 3 = bad module strings
+; Author ........: Numeric1
+; Remarks .......: Pure string operation; works on any platform. Each module is one $sDark/$sLight unit, so
+;                  two-character defaults give a 2:1 rectangular aspect suitable for monospace consoles.
 ; ===============================================================================================================================
 Func _QRC_ToString($aQR, $iBorder = 4, $sDark = '##', $sLight = '  ')
 	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, '')
@@ -523,8 +585,19 @@ EndFunc
 ; Name ..........: _QRC_GetSVG
 ; Description ...: Returns a crisp SVG representation of a QR object as a string.
 ; Syntax ........: _QRC_GetSVG($aQR, $iModuleSize = 4, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
-; Return values .: Success     SVG string.
-;                  Failure     "" and @error 1 (bad object), 2 (bad size/border), 3 (bad color string).
+; Parameters ....: $aQR         - QR object returned by _QRC_Encode.
+;                  $iModuleSize - Width of one module in SVG pixels, 1..1000. Default 4.
+;                  $iBorder     - Quiet zone in modules, 0..64. Default 4.
+;                  $sDark       - Dark color as hex or CSS color string (no ", <, >, &). Default "#000000".
+;                  $sLight      - Light color, same rules. Default "#ffffff".
+; Return values .: Success     SVG string (single <path> holding all dark runs, crispEdges).
+;                  Failure     "" and @error:
+;                                 1 = bad QR object
+;                                 2 = bad module size or border
+;                                 3 = bad color string
+; Author ........: Numeric1
+; Remarks .......: Pure string operation; there is no 4096-pixel raster limit for SVG. No XML prolog is emitted;
+;                  colors are inserted verbatim into fill attributes after the forbidden-character check.
 ; ===============================================================================================================================
 Func _QRC_GetSVG($aQR, $iModuleSize = 4, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
 	If Not __QRC_IsObject($aQR) Then Return SetError(1, 0, '')
@@ -563,8 +636,15 @@ EndFunc
 ; Name ..........: _QRC_SaveSVG
 ; Description ...: Writes a QR object as an SVG file.
 ; Syntax ........: _QRC_SaveSVG($aQR, $sPath, $iModuleSize = 4, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
+; Parameters ....: $aQR         - QR object returned by _QRC_Encode.
+;                  $sPath       - Output file path (any extension; an existing file is overwritten).
+;                  $iModuleSize - Width of one module in SVG pixels, 1..1000. Default 4.
+;                  $iBorder     - Quiet zone in modules, 0..64. Default 4.
+;                  $sDark       - Dark color string; see _QRC_GetSVG. Default "#000000".
+;                  $sLight      - Light color string; see _QRC_GetSVG. Default "#ffffff".
 ; Return values .: Success     Output path.
-;                  Failure     "" and @error from _QRC_GetSVG, or 4 when the file cannot be written.
+;                  Failure     "" and @error from _QRC_GetSVG (1, 2, 3), or 4 when the file cannot be written.
+; Author ........: Numeric1
 ; ===============================================================================================================================
 Func _QRC_SaveSVG($aQR, $sPath, $iModuleSize = 4, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
 	Local $sSvg = _QRC_GetSVG($aQR, $iModuleSize, $iBorder, $sDark, $sLight)
@@ -583,13 +663,20 @@ EndFunc
 ; Name ..........: _QRC_GetBMP
 ; Description ...: Returns a 24-bit BMP image of a QR object as binary data.
 ; Syntax ........: _QRC_GetBMP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
+; Parameters ....: $aQR         - QR object returned by _QRC_Encode.
+;                  $iModuleSize - Pixels per module, 1..128. Default 8.
+;                  $iBorder     - Quiet zone in modules, 0..64. Default 4.
+;                  $sDark       - Dark color as #RRGGBB, RRGGBB or 0xRRGGBB. Default "#000000".
+;                  $sLight      - Light color, same formats. Default "#ffffff".
 ; Return values .: Success     Binary BMP image (bottom-up DIB, quiet zone included).
 ;                  Failure     Empty binary and @error:
 ;                                 1 = bad QR object
 ;                                 2 = bad module size/border, or image side above 4096 pixels (@extended = side)
 ;                                 3 = color is not hex #RRGGBB, RRGGBB or 0xRRGGBB
 ;                                 5 = GDI+ failure
+; Author ........: Numeric1
 ; Remarks .......: Raster limits: module size 1-128, border 0-64, image side 4096 pixels maximum.
+;                  Windows only: GDI+ is started and stopped inside the function.
 ; ===============================================================================================================================
 Func _QRC_GetBMP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
 	Local $iDark, $iLight, $iPixels
@@ -641,8 +728,16 @@ EndFunc
 ; Name ..........: _QRC_SaveBMP
 ; Description ...: Writes a QR object as a 24-bit BMP file.
 ; Syntax ........: _QRC_SaveBMP($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
+; Parameters ....: $aQR         - QR object returned by _QRC_Encode.
+;                  $sPath       - Output file path (any extension; an existing file is overwritten).
+;                  $iModuleSize - Pixels per module, 1..128. Default 8.
+;                  $iBorder     - Quiet zone in modules, 0..64. Default 4.
+;                  $sDark       - Dark color as #RRGGBB, RRGGBB or 0xRRGGBB. Default "#000000".
+;                  $sLight      - Light color, same formats. Default "#ffffff".
 ; Return values .: Success     Output path.
-;                  Failure     "" and @error from _QRC_GetBMP, or 4 when the file cannot be written.
+;                  Failure     "" and @error from _QRC_GetBMP (1, 2, 3, 5), or 4 when the file cannot be written.
+; Author ........: Numeric1
+; Remarks .......: Partial files are deleted when the written size does not match the BMP image.
 ; ===============================================================================================================================
 Func _QRC_SaveBMP($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
 	Local $bBmp = _QRC_GetBMP($aQR, $iModuleSize, $iBorder, $sDark, $sLight)
@@ -664,6 +759,12 @@ EndFunc
 ; Name ..........: _QRC_SavePNG
 ; Description ...: Writes a QR object as a 24-bit PNG file using the Windows GDI+ PNG encoder.
 ; Syntax ........: _QRC_SavePNG($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
+; Parameters ....: $aQR         - QR object returned by _QRC_Encode.
+;                  $sPath       - Output file path (any extension; an existing file is overwritten).
+;                  $iModuleSize - Pixels per module, 1..128. Default 8.
+;                  $iBorder     - Quiet zone in modules, 0..64. Default 4.
+;                  $sDark       - Dark color as #RRGGBB, RRGGBB or 0xRRGGBB. Default "#000000".
+;                  $sLight      - Light color, same formats. Default "#ffffff".
 ; Return values .: Success     Output path.
 ;                  Failure     "" and @error:
 ;                                 1 = bad QR object
@@ -671,7 +772,8 @@ EndFunc
 ;                                 3 = color is not hex #RRGGBB, RRGGBB or 0xRRGGBB
 ;                                 4 = file cannot be created or saved (@extended = GDI+ status)
 ;                                 5 = GDI+ startup/encoder failure
-; Remarks .......: The file extension is free; the PNG encoder is chosen explicitly.
+; Author ........: Numeric1
+; Remarks .......: The file extension is free; the PNG encoder is chosen explicitly. Windows only.
 ; ===============================================================================================================================
 Func _QRC_SavePNG($aQR, $sPath, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
 	Local $iDark, $iLight, $iPixels
@@ -702,12 +804,20 @@ EndFunc
 ; Name ..........: _QRC_GetHBITMAP
 ; Description ...: Returns a GDI HBITMAP (24-bit, opaque) of a QR object.
 ; Syntax ........: _QRC_GetHBITMAP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
+; Parameters ....: $aQR         - QR object returned by _QRC_Encode.
+;                  $iModuleSize - Pixels per module, 1..128. Default 8.
+;                  $iBorder     - Quiet zone in modules, 0..64. Default 4.
+;                  $sDark       - Dark color as #RRGGBB, RRGGBB or 0xRRGGBB. Default "#000000".
+;                  $sLight      - Light color, same formats. Default "#ffffff".
 ; Return values .: Success     HBITMAP handle; the caller owns it and must release it with _QRC_FreeHBITMAP().
 ;                  Failure     0 and @error:
 ;                                 1 = bad QR object
 ;                                 2 = bad module size/border, or image side above 4096 pixels (@extended = side)
 ;                                 3 = color is not hex #RRGGBB, RRGGBB or 0xRRGGBB
 ;                                 5 = GDI+ failure
+; Author ........: Numeric1
+; Remarks .......: The HBITMAP can be attached to a standard Pic control with STM_SETIMAGE (see GuiExample.au3).
+;                  There is no alpha channel: pass the window background color as $sLight to blend in.
 ; ===============================================================================================================================
 Func _QRC_GetHBITMAP($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
 	Local $iDark, $iLight, $iPixels
@@ -737,6 +847,7 @@ EndFunc
 ;                                 1 = $hBmp is not a pointer, or is already 0 (nothing to release)
 ;                                 2 = handle is not a bitmap (GDI object type is not $OBJ_BITMAP); handle untouched
 ;                                 3 = GDI DeleteObject failed; handle untouched
+; Author ........: Numeric1
 ; Remarks .......: Destroy any GUI control that displays the bitmap before releasing it. Because $hBmp is
 ;                  cleared on success, calling the function twice on the same variable is safe (the second
 ;                  call returns error 1). _WinAPI_DeleteObject() remains available for raw handle cleanup.
@@ -754,9 +865,17 @@ EndFunc
 ; Name ..........: _QRC_SetClipboard
 ; Description ...: Copies a QR bitmap to the clipboard as a device-independent bitmap (CF_DIB).
 ; Syntax ........: _QRC_SetClipboard($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = "#000000", $sLight = "#ffffff")
+; Parameters ....: $aQR         - QR object returned by _QRC_Encode.
+;                  $iModuleSize - Pixels per module, 1..128. Default 8.
+;                  $iBorder     - Quiet zone in modules, 0..64. Default 4.
+;                  $sDark       - Dark color as #RRGGBB, RRGGBB or 0xRRGGBB. Default "#000000".
+;                  $sLight      - Light color, same formats. Default "#ffffff".
 ; Return values .: Success     True; the previous clipboard contents are replaced.
-;                  Failure     False and @error from _QRC_GetBMP, or 6 when the clipboard is busy or refused the data.
-; Remarks .......: Windows also exposes the CF_DIB as CF_BITMAP automatically, so Paint, Office and browsers can paste it.
+;                  Failure     False and @error from _QRC_GetBMP (1, 2, 3, 5), or 6 when the clipboard is busy or
+;                              refused the data.
+; Author ........: Numeric1
+; Remarks .......: Windows also exposes the CF_DIB as CF_BITMAP automatically, so Paint, Office and browsers can
+;                  paste it. Up to 5 attempts are made, 20 ms apart, while the clipboard is busy.
 ; ===============================================================================================================================
 Func _QRC_SetClipboard($aQR, $iModuleSize = 8, $iBorder = 4, $sDark = '#000000', $sLight = '#ffffff')
 	Local $bBmp = _QRC_GetBMP($aQR, $iModuleSize, $iBorder, $sDark, $sLight)
